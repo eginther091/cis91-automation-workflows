@@ -1,0 +1,247 @@
+{
+  "name": "EG - Audit Logger",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "workflow"
+            },
+            {
+              "name": "event"
+            },
+            {
+              "name": "details"
+            },
+            {
+              "name": "status"
+            }
+          ]
+        }
+      },
+      "id": "3c4ed2ca-b43d-4290-b56d-3ee72e446cf8",
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8c5376e3-c513-4fd4-8998-56ca2d198677",
+              "name": "timestamp",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "fdb637d9-2a3d-44b8-992b-d39327c0b3b0",
+              "name": "workflow",
+              "value": "={{ $json.workflow }}",
+              "type": "string"
+            },
+            {
+              "id": "62bf0c27-a6fa-4b16-87c8-9dcbe3e7463e",
+              "name": "event",
+              "value": "={{ $json.event }}",
+              "type": "string"
+            },
+            {
+              "id": "c8b11205-e7fb-4658-b319-2e0336fe2c16",
+              "name": "details",
+              "value": "={{ $json.details }}",
+              "type": "string"
+            },
+            {
+              "id": "f695c851-8830-4981-bffa-41e09467413a",
+              "name": "status",
+              "value": "={{ $json.status }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1757aa09-da22-4be9-840d-bc00d77b788e",
+      "name": "Edit Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        192,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "xcSmpcbix2MSVEtX",
+          "mode": "list",
+          "cachedResultName": "EG Logs",
+          "cachedResultUrl": "/projects/BImGwWIz53STmF8l/datatables/xcSmpcbix2MSVEtX"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "details",
+              "displayName": "details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "9b8a8189-5631-4e29-b1d7-ed9558fe48c1",
+      "name": "Insert row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        384,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "97370249-3830-403e-b0cb-08bf3a8de37f",
+              "name": "logged",
+              "value": "={{ true }}",
+              "type": "boolean"
+            },
+            {
+              "id": "e2a5f5b9-d5b2-4718-9356-9e9f40a76218",
+              "name": "timestamp",
+              "value": "={{ $json.timestamp.toISOString() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "06f41c98-5924-4447-b6cb-f32211f9cc6d",
+      "name": "Return",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        560,
+        0
+      ]
+    }
+  ],
+  "pinData": {
+    "When Executed by Another Workflow": [
+      {
+        "json": {
+          "workflow": "Test",
+          "event": "test_log",
+          "details": "Testing the audit logger",
+          "status": "success"
+        }
+      }
+    ]
+  },
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Insert row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert row": {
+      "main": [
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "feeccfdc-30fa-4247-9f55-854e8687af6a",
+  "meta": {
+    "instanceId": "74ee99bc740c6dac711ced63f616b978808d56ad1bdf9d964ab20472df081c38"
+  },
+  "nodeGroups": [],
+  "id": "wgH4ieGGJnSfiFfE",
+  "tags": []
+}

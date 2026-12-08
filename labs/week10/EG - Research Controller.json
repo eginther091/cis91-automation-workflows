@@ -1,0 +1,387 @@
+{
+  "name": "EG - Research Controller",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {}
+          ]
+        }
+      },
+      "id": "01aa2375-a26f-45f2-85c1-375c9fba4ce4",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        16,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "wgH4ieGGJnSfiFfE",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/wgH4ieGGJnSfiFfE",
+          "cachedResultName": "EG - Audit Logger"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "workflow": "Research Controller",
+            "event": "run_started",
+            "details": "Beginning daily research scan",
+            "status": "info"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "details",
+              "displayName": "details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "e03bd767-5ebb-4642-a313-b64d178936a5",
+      "name": "Call 'EG - Audit Logger'",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        208,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://feeds.bbci.co.uk/news/technology/rss.xml",
+        "options": {}
+      },
+      "id": "14edd852-9b20-4e84-9492-e93b0edd961e",
+      "name": "RSS Read",
+      "notesInFlow": true,
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        400,
+        0
+      ],
+      "notes": "BBC Technology feed - one item per article (title, link, contentSnippet, isoDate)."
+    },
+    {
+      "parameters": {
+        "jsCode": "// RSS Read already returns one item per article, so this node only standardises the field\n// names and trims the feed to the five stories the analyser should look at.\nconst STANDARDISE = (a) => ({\n  title: String(a.title || '').trim(),\n  description: String(a.contentSnippet || a.content || 'No description').trim().slice(0, 1000),\n  source: 'BBC News',\n  url: String(a.link || a.url || '#').trim(),\n  published_at: a.isoDate || a.pubDate || '',\n});\n\nconst items = $input.all().map((item) => item.json).filter((a) => a && a.title);\nreturn items.slice(0, 5).map((a) => ({ json: STANDARDISE(a) }));\n"
+      },
+      "id": "256c4db3-af08-4222-95c0-a88b712d6266",
+      "name": "Standardise Articles",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        592,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "hVWxT85cpUgQa3y4",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/hVWxT85cpUgQa3y4",
+          "cachedResultName": "EG - Article Analyzer"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "48264178-42ad-429b-b2b9-99f5287d828c",
+      "name": "Call 'EG - Article Analyzer'",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        784,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Keep only articles the analyser scored >= 5. The score is coerced because the model can\n// return it as a string, and items that failed to parse carry null - those are counted so a\n// silent empty result is obvious in the execution log instead of looking like \"nothing was\n// relevant today\".\nconst articles = $input.all().map((item) => item.json);\n\nconst scored = (a) => {\n  const n = Number(a.relevance_score);\n  return Number.isFinite(n) ? n : null;\n};\n\nconst relevant = articles\n  .map((a) => ({ ...a, relevance_score: scored(a) }))\n  .filter((a) => a.relevance_score !== null && a.relevance_score >= 5)\n  .sort((a, b) => b.relevance_score - a.relevance_score);\n\nconsole.log(`research controller: ${articles.length} analysed, ${relevant.length} at or above 5` +\n  (articles.length && !relevant.length ? ' - nothing passed the relevance bar this run' : ''));\n\nreturn relevant.map((a) => ({ json: a }));\n"
+      },
+      "id": "0f3ffff0-db75-4460-9f67-386657965541",
+      "name": "Filter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        992,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const articles = $input.all().map(item => item.json);\nconst date = new Date().toLocaleDateString('en-US', { \n  weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' \n});\n\nlet briefing = `# Daily Research Briefing\n## ${date}\n\n`;\nbriefing += `**${articles.length} relevant articles found:**\n\n`;\n\narticles.forEach((a, i) => {\n  briefing += `### ${i + 1}. ${a.title}\n`;\n  briefing += `**Source:** ${a.source} | **Category:** ${a.category} | **Relevance:** ${a.relevance_score}/10\n\n`;\n  briefing += `${a.summary}\n\n`;\n  briefing += `**Key Takeaway:** ${a.key_takeaway}\n\n`;\n  briefing += `[Read Full Article](${a.url})\n\n---\n\n`;\n});\n\nreturn [{ json: { briefing, article_count: articles.length, date } }];"
+      },
+      "id": "2d0ead34-1281-4622-b70e-a359b71966ce",
+      "name": "Format Breifing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1184,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "L2XL0crdugMWGi5v",
+          "mode": "list",
+          "cachedResultName": "EG Breifings",
+          "cachedResultUrl": "/projects/BImGwWIz53STmF8l/datatables/L2XL0crdugMWGi5v"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "d3da068e-2aed-47c9-b39b-44d44429a6cc",
+      "name": "Insert row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1184,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "wgH4ieGGJnSfiFfE",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/wgH4ieGGJnSfiFfE",
+          "cachedResultName": "EG - Audit Logger"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "workflow": "Research Controller",
+            "event": "run_completed",
+            "details": "Processed X articles, Y relevant",
+            "status": "success"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "details",
+              "displayName": "details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "5f2d2a7e-75c9-4207-bd95-d0ab45fa70c5",
+      "name": "Call 'EG - Audit Logger'1",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "executeOnce": true,
+      "position": [
+        1392,
+        -160
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Call 'EG - Audit Logger'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'EG - Audit Logger'": {
+      "main": [
+        [
+          {
+            "node": "RSS Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Read": {
+      "main": [
+        [
+          {
+            "node": "Standardise Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Standardise Articles": {
+      "main": [
+        [
+          {
+            "node": "Call 'EG - Article Analyzer'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'EG - Article Analyzer'": {
+      "main": [
+        [
+          {
+            "node": "Filter",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Filter": {
+      "main": [
+        [
+          {
+            "node": "Format Breifing",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Insert row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Breifing": {
+      "main": [
+        []
+      ]
+    },
+    "Insert row": {
+      "main": [
+        [
+          {
+            "node": "Call 'EG - Audit Logger'1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "errorWorkflow": "3VzfLyweTcmTOiKT"
+  },
+  "versionId": "db3baf75-fb64-4d13-b9be-c6323b2a4d1d",
+  "meta": {
+    "instanceId": "74ee99bc740c6dac711ced63f616b978808d56ad1bdf9d964ab20472df081c38"
+  },
+  "nodeGroups": [],
+  "id": "zbub0ogczz3A4Zfg",
+  "tags": []
+}

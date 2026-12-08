@@ -1,0 +1,139 @@
+{
+  "name": "EG - [Error] Research Monitor",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "e7a1c8a4-6f2b-4a1e-9b3a-1c0d2e3f4a01",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Turn the Error Trigger payload into a flat, readable record.\n// The trigger hands over: execution {id, url, error{message, stack, node}}, workflow {id, name}.\nconst j = $json || {};\nconst execution = j.execution || {};\nconst workflow = j.workflow || {};\nconst error = execution.error || {};\n\nconst failedNode = error.node ? (error.node.name || error.node) : (j.execution?.lastNodeExecuted || '');\nconst message = String(error.message || j.error || 'unknown error');\nconst stack = String(error.stack || '').split('\\n').slice(0, 4).join(' | ').slice(0, 400);\n\nconst when = new Date().toISOString();\nconst wfName = String(workflow.name || 'unknown workflow');\nconst execId = String(execution.id || j.executionId || '');\nconst execUrl = execution.url || (execId ? '/workflow/' + (workflow.id || '') + '/executions/' + execId : '');\n\nreturn [{\n  json: {\n    workflow: wfName,\n    workflow_id: String(workflow.id || ''),\n    event: 'workflow_failed',\n    details: ('Node: ' + (failedNode || 'n/a') + ' | ' + message + (stack ? ' | ' + stack : '')).slice(0, 900),\n    status: 'error',\n    execution_id: execId,\n    execution_url: execUrl,\n    node: String(failedNode || ''),\n    message: message.slice(0, 600),\n    failed_at: when,\n    subject: '[n8n] ' + wfName + ' failed at ' + (failedNode || 'an unknown node'),\n    body_text:\n      'The workflow \"' + wfName + '\" failed.\\n\\n' +\n      'When:  ' + when + '\\n' +\n      'Node:  ' + (failedNode || 'n/a') + '\\n' +\n      'Error: ' + message.slice(0, 600) + '\\n' +\n      (execId ? 'Execution: ' + execId + (execUrl ? ' (' + execUrl + ')' : '') + '\\n' : '') +\n      (stack ? '\\nStack:\\n' + stack : ''),\n  },\n}];\n"
+      },
+      "id": "455f807d-b3fe-4e0e-9fd1-77aa4e22e323",
+      "name": "Format error details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "wgH4ieGGJnSfiFfE",
+          "mode": "list",
+          "cachedResultName": "EG - Audit Logger"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "workflow": "={{ $json.workflow }}",
+            "event": "={{ $json.event }}",
+            "details": "={{ $json.details }}",
+            "status": "={{ $json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "88168c61-9ce9-49d7-91a5-a6072638e134",
+      "name": "Log via Audit Logger",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        32,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: 'Research Monitor <onboarding@resend.dev>', to: ['eginther091@gmail.com'], subject: $('Format error details').item.json.subject, text: $('Format error details').item.json.body_text }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "4e084da0-007f-41e9-b6b5-f901d61ed8f4",
+      "name": "Send Alert Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        288,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Gf1UAjUi7fTHd1rs",
+          "name": "EG Resend"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format error details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format error details": {
+      "main": [
+        [
+          {
+            "node": "Log via Audit Logger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log via Audit Logger": {
+      "main": [
+        [
+          {
+            "node": "Send Alert Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "74b103b2-14f5-4366-97e3-c37fff5ea3aa",
+  "meta": {
+    "instanceId": "74ee99bc740c6dac711ced63f616b978808d56ad1bdf9d964ab20472df081c38"
+  },
+  "nodeGroups": [],
+  "id": "3VzfLyweTcmTOiKT",
+  "tags": []
+}
