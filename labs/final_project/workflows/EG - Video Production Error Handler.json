@@ -1,0 +1,258 @@
+{
+  "name": "EG - Video Production Error Handler",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## EG - Video Production Error Handler\nError Trigger catches failures from every video-pipeline workflow that names this one as its Error Workflow (set in `EG - Video Production`'s settings).\n\nLogs workflow, node, message, execution and timestamp to the shared `EG Error Logs` data table, then posts an alert. The alert step is a stub HTTP endpoint - swap in Slack or Telegram once a credential exists.",
+        "height": 300,
+        "width": 560,
+        "color": 7
+      },
+      "id": "ea376ae2-39d9-4d92-b9b2-0ace7e128acd",
+      "name": "Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -416,
+        -480
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "af4c73b9-055e-4e5f-9ebe-c8d48562931f",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -400,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const execution = $json.execution || {};\nconst workflow = $json.workflow || {};\nconst error = execution.error || {};\nconst failed_at = execution.startedAt || new Date().toISOString();\n\nconst record = {\n  workflow_name: workflow.name || 'unknown workflow',\n  workflow_id: String(workflow.id || ''),\n  node_name: error.node?.name || execution.lastNodeExecuted || '',\n  error_message: String(error.message || 'Unknown error').slice(0, 900),\n  execution_id: String(execution.id || ''),\n  execution_url: execution.url || '',\n  failed_at,\n};\n\nreturn {\n  json: {\n    ...record,\n    alert_text:\n      ':rotating_light: *' + record.workflow_name + '* failed in node `' + record.node_name + '`\\n' +\n      '>' + record.error_message + '\\n' +\n      'execution: ' + record.execution_id + '  |  ' + failed_at,\n  },\n};"
+      },
+      "id": "68708b16-5f4e-4ae6-ad58-8c90a1a9ea05",
+      "name": "Format Error Record",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -176,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "LyVtGVoGZelhy3GH",
+          "mode": "list",
+          "cachedResultName": "EG Error Logs",
+          "cachedResultUrl": "/projects/BImGwWIz53STmF8l/datatables/LyVtGVoGZelhy3GH"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "workflow_name": "={{ $json.workflow_name }}",
+            "workflow_id": "={{ $json.workflow_id }}",
+            "node_name": "={{ $json.node_name }}",
+            "error_message": "={{ $json.error_message }}",
+            "execution_id": "={{ $json.execution_id }}",
+            "execution_url": "={{ $json.execution_url }}",
+            "failed_at": "={{ $json.failed_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "workflow_name",
+              "displayName": "workflow_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "workflow_id",
+              "displayName": "workflow_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "node_name",
+              "displayName": "node_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "execution_url",
+              "displayName": "execution_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "failed_at",
+              "displayName": "failed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5c9f74cc-1f70-4c77-8577-c41c81b8165f",
+      "name": "Log Error",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        48,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: $json.email_from, to: [$json.email_to], subject: $json.email_subject, html: $json.email_html, text: $json.email_text }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "6c7f2f4f-d069-4be9-a821-545f70315b8f",
+      "name": "Alert On-Call",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Gf1UAjUi7fTHd1rs",
+          "name": "EG Resend"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Build the failure-alert email from the row Log Error just wrote.\n// This replaces the placeholder that posted to jsonplaceholder.typicode.com - nobody was ever\n// actually alerted by that. Now a failure lands in EG Error Logs AND in the inbox.\nconst r = $json || {};\nconst NL = String.fromCharCode(10);\nconst esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\nconst wf = r.workflow_name || 'unknown workflow';\nconst nodeName = r.node_name || '(unknown node)';\nconst message = r.error_message || 'Unknown error';\nconst when = r.failed_at || new Date().toISOString();\n\nconst text = [\n  'A workflow failed.',\n  '',\n  'Workflow:  ' + wf,\n  'Node:      ' + nodeName,\n  'When:      ' + when,\n  'Execution: ' + (r.execution_id || '') + '  ' + (r.execution_url || ''),\n  '',\n  'Error:',\n  '  ' + message,\n  '',\n  'The same record was written to the EG Error Logs table.',\n].join(NL);\n\nconst html = [\n  '<div style=\"max-width:640px;font:15px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1f2328;\">',\n  '<div style=\"margin:0 0 14px;font-size:17px;font-weight:600;color:#b42318;\">Workflow failed</div>',\n  '<table style=\"border-collapse:collapse;margin:0 0 16px;font-size:14px;\">',\n  '<tr><td style=\"padding:2px 12px 2px 0;color:#57606a;\">Workflow</td><td>' + esc(wf) + '</td></tr>',\n  '<tr><td style=\"padding:2px 12px 2px 0;color:#57606a;\">Node</td><td><code>' + esc(nodeName) + '</code></td></tr>',\n  '<tr><td style=\"padding:2px 12px 2px 0;color:#57606a;\">When</td><td>' + esc(when) + '</td></tr>',\n  '<tr><td style=\"padding:2px 12px 2px 0;color:#57606a;\">Execution</td><td>' +\n      (r.execution_url ? '<a href=\"' + esc(r.execution_url) + '\">' + esc(r.execution_id || 'open') + '</a>'\n                       : esc(r.execution_id || '')) + '</td></tr>',\n  '</table>',\n  '<div style=\"white-space:pre-wrap;padding:12px;background:#f6f8fa;border-radius:6px;font-size:13px;\">' +\n    esc(message) + '</div>',\n  '<div style=\"margin-top:14px;font-size:12px;color:#57606a;\">Also logged in the EG Error Logs table.</div>',\n  '</div>',\n].join('');\n\nreturn { json: {\n  email_from: 'n8n alerts <onboarding@resend.dev>',\n  email_to: 'eginther091@gmail.com',\n  email_subject: '[n8n] ' + wf + ' failed in ' + nodeName,\n  email_text: text,\n  email_html: html,\n}};\n"
+      },
+      "id": "a2809f28-732e-4db4-813a-e3ec0a7480e3",
+      "name": "Compose Alert Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        256,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Error Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Record": {
+      "main": [
+        [
+          {
+            "node": "Log Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Error": {
+      "main": [
+        [
+          {
+            "node": "Compose Alert Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose Alert Email": {
+      "main": [
+        [
+          {
+            "node": "Alert On-Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "63c58027-710f-46e6-8bfa-4c53d636e681",
+  "meta": {
+    "instanceId": "74ee99bc740c6dac711ced63f616b978808d56ad1bdf9d964ab20472df081c38"
+  },
+  "nodeGroups": [],
+  "id": "EIhcRgRbsAwc7PUM",
+  "tags": []
+}

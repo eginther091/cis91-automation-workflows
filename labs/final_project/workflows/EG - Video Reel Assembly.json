@@ -1,0 +1,906 @@
+{
+  "name": "EG - Video Reel Assembly",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "script_markdown"
+            },
+            {
+              "name": "script_id"
+            },
+            {
+              "name": "topic"
+            },
+            {
+              "name": "audience"
+            },
+            {
+              "name": "format"
+            },
+            {
+              "name": "keywords"
+            },
+            {
+              "name": "target_seconds",
+              "type": "number"
+            },
+            {
+              "name": "estimated_seconds",
+              "type": "number"
+            },
+            {
+              "name": "script_words",
+              "type": "number"
+            },
+            {
+              "name": "vo_word_count",
+              "type": "number"
+            },
+            {
+              "name": "scene_count",
+              "type": "number"
+            },
+            {
+              "name": "hook_word_count",
+              "type": "number"
+            },
+            {
+              "name": "hashtag_count",
+              "type": "number"
+            },
+            {
+              "name": "caption_chars",
+              "type": "number"
+            },
+            {
+              "name": "research_ok",
+              "type": "boolean"
+            },
+            {
+              "name": "quality_status"
+            },
+            {
+              "name": "created_at"
+            },
+            {
+              "name": "revision_count",
+              "type": "number"
+            },
+            {
+              "name": "title"
+            },
+            {
+              "name": "caption"
+            },
+            {
+              "name": "hashtags"
+            },
+            {
+              "name": "requester_email"
+            },
+            {
+              "name": "owner_request",
+              "type": "boolean"
+            }
+          ]
+        }
+      },
+      "id": "028c9fd6-2853-4e2f-8211-d31ee5b94e7f",
+      "name": "When Script Is Queued",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -1296,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\n// Prepare the script for the render queue.\n//\n// There is no human gate at the script stage any more - the approve / reject decision happens\n// on the finished reel, in EG - Video Approval. So this node only does what the rest of the\n// chain actually needs: it pulls the title out of the markdown (Build Plates uses it when\n// searching for imagery) and normalises the counters that the log row stores.\nconst script = String($json.script_markdown || '').trim();\nif (!script) throw new Error('no script_markdown to queue');\nconst titleMatch = script.match(/^#[ \\t]+(.+)$/m);\n\nreturn {\n  json: {\n    ...$json,\n    title: titleMatch ? titleMatch[1].trim() : String($json.topic || ''),\n    revision_count: Number($json.revision_count || 0),\n    queued_at: new Date().toISOString(),\n  },\n};\n"
+      },
+      "id": "d8e168ca-0486-418a-8bc7-6218b480aa13",
+      "name": "Prepare Reel Job",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1072,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "zH7B4SfXRLMz9faM",
+          "mode": "list",
+          "cachedResultName": "EG Video Script Log",
+          "cachedResultUrl": "/projects/BImGwWIz53STmF8l/datatables/zH7B4SfXRLMz9faM"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "script_id",
+              "keyValue": "={{ $json.script_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "script_id": "={{ $json.script_id }}",
+            "topic": "={{ $json.topic }}",
+            "audience": "={{ $json.audience }}",
+            "format": "={{ $json.format }}",
+            "keywords": "={{ $json.keywords }}",
+            "target_seconds": "={{ $json.target_seconds }}",
+            "estimated_seconds": "={{ $json.estimated_seconds }}",
+            "script_words": "={{ $json.script_words }}",
+            "vo_word_count": "={{ $json.vo_word_count }}",
+            "scene_count": "={{ $json.scene_count }}",
+            "hook_word_count": "={{ $json.hook_word_count }}",
+            "hashtag_count": "={{ $json.hashtag_count }}",
+            "caption_chars": "={{ $json.caption_chars }}",
+            "research_ok": "={{ $json.research_ok }}",
+            "quality_status": "={{ $json.quality_status }}",
+            "revision_count": "={{ $json.revision_count }}",
+            "status": "rendering",
+            "doc_url": "",
+            "feedback": "",
+            "script_markdown": "={{ $json.script_markdown }}",
+            "created_at": "={{ $json.created_at }}",
+            "updated_at": "={{ new Date().toISOString() }}",
+            "video_path": "",
+            "rendered_seconds": 0,
+            "render_error": ""
+          },
+          "matchingColumns": [
+            "script_id"
+          ],
+          "schema": [
+            {
+              "id": "script_id",
+              "displayName": "script_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "topic",
+              "displayName": "topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "audience",
+              "displayName": "audience",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "format",
+              "displayName": "format",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "keywords",
+              "displayName": "keywords",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "target_seconds",
+              "displayName": "target_seconds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "estimated_seconds",
+              "displayName": "estimated_seconds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "script_words",
+              "displayName": "script_words",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "vo_word_count",
+              "displayName": "vo_word_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "scene_count",
+              "displayName": "scene_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "hook_word_count",
+              "displayName": "hook_word_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "hashtag_count",
+              "displayName": "hashtag_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "caption_chars",
+              "displayName": "caption_chars",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "research_ok",
+              "displayName": "research_ok",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "quality_status",
+              "displayName": "quality_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "revision_count",
+              "displayName": "revision_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "doc_url",
+              "displayName": "doc_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "feedback",
+              "displayName": "feedback",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "script_markdown",
+              "displayName": "script_markdown",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "video_path",
+              "displayName": "video_path",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "rendered_seconds",
+              "displayName": "rendered_seconds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "render_error",
+              "displayName": "render_error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0eb69803-3fab-41e3-8074-fc9e553cbee9",
+      "name": "Log Queued",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -848,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## EG - Video Reel Assembly (stage 2: images + reel)\n\nCalled by **EG - Script Writer** the moment a script clears the quality gate, and is the only place images and the reel are handled.\n\n**Prepare Reel Job** pulls the title out of the markdown (used as the imagery search hint) and normalises the counters. **Log Queued** upserts the row as `status=rendering`, stores the script and metrics, and clears `video_path` / `rendered_seconds` / `render_error` so a re-queue re-renders cleanly.\n\n**Build Plates** searches Wikimedia Commons, then Openverse, for 2-3 images of the script's actual subject (topic + on-screen TEXT lines). Only PD, CC0 and CC BY are accepted - CC BY-SA would force the reel under the same licence, BY-NC/ND are excluded - and every plate records its licence, artist and source page. Image bytes are inlined as base64 so the whole job travels in one POST. If nothing licence-clean comes back it falls back to the deterministic vector plates and stamps `plate_source: vector`.\n\n**Send To Renderer** pushes script + plates to the render service on this machine through the Cloudflare tunnel; it answers 202 and renders in the background, then POSTs the MP4 to **EG - Video Approval**, which emails it to eginther091@gmail.com with one-click approve / reject links. That email is the only human step in the pipeline.\n\n**Probe** (the old *EG - Image Test* webhook, now a branch here) runs the same licence-clean search and returns a diagnostic view - queries tried, licence, artist, size, errors - without rendering. POST `{ \"topic\": \"...\" }` to its webhook path when you want to check plate sourcing.",
+        "height": 420,
+        "width": 760,
+        "color": 7
+      },
+      "id": "239ecf29-b1d0-4b57-b303-5832ba123d15",
+      "name": "Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1424,
+        -848
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Plates for this reel: two or three topic-specific images, bytes inlined as base64 so the\n// whole job travels in one POST to the render service. No poll, no key.\n//\n// Source order: Wikimedia Commons (PD / CC0 / CC BY only - CC BY-SA would force the reel to\n// carry the same licence, BY-NC/ND are excluded), then Openverse. Anything unlicenced, too\n// small or too wide to crop cleanly is skipped. If nothing survives, the deterministic vector\n// plates below are used instead and plate_source says so.\nconst UA = { 'User-Agent': 'eg-reel-pipeline/1.0 (CIS-91 course project; eginther091@gmail.com)' };\nconst MAX_B64 = 2000000;   // ~1.5 MB per image; anything bigger is skipped\nconst WANT = 3;\n\nconst ALLOWED = ['public domain', 'pd', 'cc0', 'pd-us', 'pd-old',\n                 'cc by 1.0', 'cc by 2.0', 'cc by 2.5', 'cc by 3.0', 'cc by 4.0'];\n\nasync function retry(fn, tries) {\n  let last;\n  for (let i = 0; i < tries; i++) {\n    try { return await fn(); } catch (e) {\n      last = e;\n      await new Promise((r) => setTimeout(r, 1200 * (i + 1)));\n    }\n  }\n  throw last;\n}\n\nfunction licenceOk(name) {\n  const lower = String(name || '').toLowerCase();\n  return ALLOWED.some((ok) => lower === ok || lower.startsWith(ok));\n}\n\n// --- what to search for: the topic, plus the words the script itself puts on screen ---------\nconst script = String($json.script_markdown || '');\nconst topic = String($json.topic || $json.title || 'reel');\nconst stop = new Set(['the','and','for','that','this','with','from','are','was','were','you','your',\n  'why','how','what','when','not','but','its','has','have','had','they','them','into','out','one',\n  'two','three','all','can','will','just','more','than','then','there','here','about','because']);\nconst words = (s) => String(s).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ')\n  .split(/\\s+/).filter((w) => w.length > 3 && !stop.has(w));\nconst sceneText = (script.match(/^\\s*TEXT\\s*[:|-]\\s*(.+)$/gim) || [])\n  .map((l) => l.replace(/^\\s*TEXT\\s*[:|-]\\s*/i, '')).join(' ');\nconst topicWords = words(topic);\nconst sceneWords = words(sceneText);\nconst mechanical = [\n  topicWords.slice(0, 4).join(' '),\n  topicWords.slice(0, 2).join(' ') + ' ' + sceneWords.slice(0, 2).join(' '),\n  sceneWords.slice(0, 4).join(' '),\n].map((q) => q.trim()).filter((q, i, a) => q && a.indexOf(q) === i);\n\n// Queries planned by the LLM (Plan Plate Queries): visual subjects rather than a slice of the\n// sentence. Every failure mode - node errored, prose instead of JSON, empty list - drops back to\n// the mechanical queries above, so a dead model costs a log line and nothing else.\nfunction parsePlan(raw) {\n  const text = String(raw || '').replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();\n  if (!text) return [];\n  let data = null;\n  try {\n    data = JSON.parse(text);\n  } catch (e) {\n    const m = text.match(/\\{[\\s\\S]*\\}|\\[[\\s\\S]*\\]/);\n    if (m) { try { data = JSON.parse(m[0]); } catch (e2) { data = null; } }\n  }\n  const list = Array.isArray(data) ? data : (data && Array.isArray(data.queries) ? data.queries : []);\n  return list\n    .map((q) => String(q || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\\s+/g, ' ').trim())\n    .filter((q) => q && q.split(' ').length <= 6);\n}\nconst planned = parsePlan($json.text ?? $json.output);\nconst planNote = String($json.text ?? $json.output ?? '').trim() && !planned.length\n  ? 'llm query plan unusable; used mechanical queries'\n  : '';\nconst querySource = planned.length ? 'llm' : 'mechanical';\nconst queries = planned.concat(mechanical)\n  .filter((q, i, a) => q && a.indexOf(q) === i)\n  .slice(0, 6);\n\nconst plates = [];\nconst seen = new Set();\nconst notes = [];\nif (planNote) notes.push(planNote);\n\nasync function fromCommons(q) {\n  const url = 'https://commons.wikimedia.org/w/api.php?action=query&generator=search' +\n    '&gsrsearch=' + encodeURIComponent(q + ' filetype:bitmap') +\n    '&gsrnamespace=6&gsrlimit=15&prop=imageinfo' +\n    '&iiprop=url|size|extmetadata&iiurlwidth=1400&format=json';\n  const data = await retry(() => this.helpers.httpRequest({ url: url, json: true,\n    timeout: 20000, headers: UA }), 3);\n  const pages = Object.values((data.query && data.query.pages) || {});\n  for (const p of pages) {\n    const ii = (p.imageinfo || [])[0];\n    if (!ii || !ii.thumburl || (ii.width || 0) < 900) continue;\n    if (ii.width > ii.height * 1.8) continue;              // panoramas crop badly in 9:16\n    const meta = ii.extmetadata || {};\n    const licence = String((meta.LicenseShortName || {}).value || '').trim();\n    if (!licenceOk(licence)) continue;\n    if (seen.has(p.title)) continue;\n    const bytes = await retry(() => this.helpers.httpRequest({ url: ii.thumburl,\n      encoding: 'arraybuffer', timeout: 30000, headers: UA }), 3);\n    const b64 = Buffer.from(bytes).toString('base64');\n    if (b64.length > MAX_B64) { notes.push('too big: ' + p.title); continue; }\n    seen.add(p.title);\n    return {\n      name: 'plate', base64: b64, licence: licence,\n      artist: String((meta.Artist || {}).value || '').replace(/<[^>]+>/g, '').slice(0, 120),\n      source: ii.descriptionurl, title: p.title.replace(/^File:/, '').slice(0, 90),\n      bytes: b64.length,\n    };\n  }\n  return null;\n}\n\nasync function fromOpenverse(q) {\n  const url = 'https://api.openverse.org/v1/images/?q=' + encodeURIComponent(q) +\n    '&license=cc0,pdm,by&size=large&page_size=15';\n  const data = await retry(() => this.helpers.httpRequest({ url: url, json: true,\n    timeout: 20000, headers: UA }), 3);\n  for (const hit of (data.results || [])) {\n    if ((hit.width || 0) < 900 || (hit.height || 0) < 600) continue;\n    if (hit.width > hit.height * 1.8) continue;\n    if (!licenceOk(String(hit.license || '').replace(/-/g, ' '))) continue;\n    const link = hit.thumbnail || hit.url;\n    if (!link || seen.has(link)) continue;\n    const bytes = await retry(() => this.helpers.httpRequest({ url: link,\n      encoding: 'arraybuffer', timeout: 30000, headers: UA }), 3);\n    const b64 = Buffer.from(bytes).toString('base64');\n    if (b64.length > MAX_B64) { notes.push('too big: ' + String(hit.title || '').slice(0, 40)); continue; }\n    seen.add(link);\n    return {\n      name: 'plate', base64: b64, licence: String(hit.license || '') + ' ' + String(hit.license_version || ''),\n      artist: String(hit.creator || '').slice(0, 120), source: hit.foreign_landing_url || hit.url,\n      title: String(hit.title || '').slice(0, 90), bytes: b64.length,\n    };\n  }\n  return null;\n}\n\nfor (const q of queries) {\n  if (plates.length >= WANT) break;\n  for (const fn of [fromCommons, fromOpenverse]) {\n    if (plates.length >= WANT) break;\n    try {\n      const plate = await fn.call(this, q);\n      if (plate) plates.push(plate);\n    } catch (e) {\n      notes.push(q + ' via ' + (fn === fromCommons ? 'commons' : 'openverse') + ': ' + e.message);\n    }\n  }\n}\n\nlet plate_source = 'photos';\nif (!plates.length) {\n  plate_source = 'vector';\n  function hashSeed(text) {\n  let h = 2166136261 >>> 0;\n  const s = String(text || 'reel');\n  for (let i = 0; i < s.length; i++) {\n    h ^= s.charCodeAt(i);\n    h = Math.imul(h, 16777619) >>> 0;\n  }\n  return h >>> 0;\n}\n\nfunction rng(seed) {\n  let state = seed >>> 0;\n  return () => {\n    state ^= state << 13; state >>>= 0;\n    state ^= state >> 17;\n    state ^= state << 5; state >>>= 0;\n    return state / 4294967296;\n  };\n}\n\nconst W = 1080, H = 1920;\n\nfunction header(seed) {\n  return '<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"' + W + '\" height=\"' + H +\n    '\" viewBox=\"0 0 ' + W + ' ' + H + '\">' +\n    '<defs>' +\n    '<linearGradient id=\"g' + seed + '\" x1=\"0\" y1=\"0\" x2=\"0.4\" y2=\"1\">' +\n    '<stop offset=\"0\" stop-color=\"#16203a\"/><stop offset=\"0.55\" stop-color=\"#0c1220\"/>' +\n    '<stop offset=\"1\" stop-color=\"#070a11\"/></linearGradient>' +\n    '<radialGradient id=\"v' + seed + '\" cx=\"0.5\" cy=\"0.18\" r=\"0.75\">' +\n    '<stop offset=\"0\" stop-color=\"#2b5cff\" stop-opacity=\"0.30\"/>' +\n    '<stop offset=\"1\" stop-color=\"#2b5cff\" stop-opacity=\"0\"/></radialGradient>' +\n    '</defs>' +\n    '<rect width=\"' + W + '\" height=\"' + H + '\" fill=\"url(#g' + seed + ')\"/>' +\n    '<rect width=\"' + W + '\" height=\"' + H + '\" fill=\"url(#v' + seed + ')\"/>';\n}\n\nfunction grid(stroke, opacity, step) {\n  const out = ['<g stroke=\"' + stroke + '\" stroke-width=\"1\" opacity=\"' + opacity + '\">'];\n  for (let x = step; x < W; x += step) out.push('<line x1=\"' + x + '\" y1=\"0\" x2=\"' + x + '\" y2=\"' + H + '\"/>');\n  for (let y = step; y < H; y += step) out.push('<line x1=\"0\" y1=\"' + y + '\" x2=\"' + W + '\" y2=\"' + y + '\"/>');\n  out.push('</g>');\n  return out.join('');\n}\n\n// act 1: rings + dot field\nfunction plateOpen(seed, r) {\n  const parts = [header(seed), grid('#9fb3d9', 0.07, 120)];\n  const cx = 220 + Math.round(r() * 300), cy = 560 + Math.round(r() * 260);\n  for (let i = 0; i < 7; i++) {\n    parts.push('<circle cx=\"' + cx + '\" cy=\"' + cy + '\" r=\"' + (150 + i * 118) +\n      '\" fill=\"none\" stroke=\"#c6f135\" stroke-opacity=\"' + (0.20 - i * 0.022).toFixed(3) +\n      '\" stroke-width=\"' + (i % 2 ? 1 : 2) + '\"/>');\n  }\n  parts.push('<circle cx=\"' + cx + '\" cy=\"' + cy + '\" r=\"34\" fill=\"#c6f135\" fill-opacity=\"0.85\"/>');\n  const dots = ['<g fill=\"#8ea6cc\" fill-opacity=\"0.5\">'];\n  for (let i = 0; i < 260; i++) {\n    const x = 60 + Math.floor(r() * 40) * 26, y = 1180 + Math.floor(r() * 26) * 26;\n    dots.push('<circle cx=\"' + x + '\" cy=\"' + y + '\" r=\"' + (r() > 0.82 ? 3.2 : 1.6) + '\"/>');\n  }\n  dots.push('</g>');\n  parts.push(dots.join(''));\n  parts.push('</svg>');\n  return parts.join('');\n}\n\n// act 2: diagonal bands\nfunction plateMid(seed, r) {\n  const parts = [header(seed), grid('#9fb3d9', 0.05, 90)];\n  const colors = ['#2b5cff', '#12b886', '#f08c00'];\n  for (let i = 0; i < 9; i++) {\n    const y = -300 + i * 260 + Math.round(r() * 90);\n    const c = colors[i % colors.length];\n    parts.push('<path d=\"M-40 ' + y + ' L' + (W + 40) + ' ' + (y - 320) + ' L' + (W + 40) + ' ' +\n      (y - 320 + 26) + ' L-40 ' + (y + 26) + ' Z\" fill=\"' + c + '\" fill-opacity=\"' +\n      (0.10 + (i % 3) * 0.05).toFixed(3) + '\"/>');\n  }\n  const bars = ['<g>'];\n  for (let i = 0; i < 22; i++) {\n    const x = 96 + (i % 11) * 84, y = 1420 + Math.floor(i / 11) * 96;\n    bars.push('<rect x=\"' + x + '\" y=\"' + y + '\" width=\"' + (34 + Math.round(r() * 30)) +\n      '\" height=\"18\" fill=\"#c6f135\" fill-opacity=\"' + (0.14 + r() * 0.4).toFixed(2) + '\"/>');\n  }\n  bars.push('</g>');\n  parts.push(bars.join(''));\n  parts.push('</svg>');\n  return parts.join('');\n}\n\n// act 3: sparse grid + knockout block\nfunction plateClose(seed, r) {\n  const parts = [header(seed), grid('#9fb3d9', 0.09, 180)];\n  const y = 980 + Math.round(r() * 160);\n  parts.push('<rect x=\"-80\" y=\"' + y + '\" width=\"' + (W + 160) + '\" height=\"' + (r() > 0.5 ? 300 : 220) +\n    '\" fill=\"#080b12\" fill-opacity=\"0.72\"/>');\n  parts.push('<rect x=\"-80\" y=\"' + (y - 10) + '\" width=\"' + (W + 160) + '\" height=\"4\" fill=\"#c6f135\" fill-opacity=\"0.6\"/>');\n  for (let i = 0; i < 3; i++) {\n    const r0 = 180 - i * 46, cy = 1900 + Math.round(r() * 40);\n    parts.push('<circle cx=\"' + (880 - i * 90) + '\" cy=\"' + cy + '\" r=\"' + r0 +\n      '\" fill=\"none\" stroke=\"#f08c00\" stroke-opacity=\"0.18\" stroke-width=\"2\"/>');\n  }\n  parts.push('</svg>');\n  return parts.join('');\n}\n\nfunction makePlates(input) {\n  const topic = String((input && (input.topic || input.title)) || 'reel');\n  const seed = hashSeed(topic);\n  const r = rng(seed);\n  return [\n    { name: 'plate0.svg', act: 'open', svg: plateOpen(seed, r) },\n    { name: 'plate1.svg', act: 'mid', svg: plateMid(seed, r) },\n    { name: 'plate2.svg', act: 'close', svg: plateClose(seed, r) },\n  ];\n}\n  const vector = makePlates({ topic: topic, title: $json.title });\n  for (const v of vector) plates.push({ name: 'plate', svg: v.svg, licence: 'generated',\n                                        artist: '', source: '', title: v.act, bytes: v.svg.length });\n  notes.push('no licence-clean photo found; used vector plates');\n}\n\nreturn [{\n  json: {\n    ...$json,\n    plates: plates,\n    plate_source: plate_source,\n    plate_count: plates.length,\n    plate_queries: queries,\n    plate_query_source: querySource,\n    plate_notes: notes.slice(0, 6),\n    plates_built_at: new Date().toISOString(),\n  },\n}];\n"
+      },
+      "id": "a1fe5cb8-e168-42e1-8298-ae3e2f95e732",
+      "name": "Build Plates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -400,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "215d17e5-7769-45a8-b47d-a7d9e0e6a5cc",
+              "name": "render_url",
+              "value": "=https://reels.ginther.dev/render",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "6919d422-5505-4bf6-92cc-db6e5c865268",
+      "name": "Render Endpoint",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\n// Assemble the render request. Plates arrive as base64 (photos) or svg text (vector fallback);\n// licence / artist / source ride along so the render service can write a licence ledger entry.\nconst plates = Array.isArray($json.plates) ? $json.plates : [];\nconst clean = plates.filter((p) => p && typeof p === 'object' && (p.svg || p.base64)).slice(0, 3);\nif (!clean.length) throw new Error('no plates arrived - refusing to render a bare reel');\n\nconst script_id = String($json.script_id || '').trim();\nif (!script_id) throw new Error('script_id is required');\nconst script_markdown = String($json.script_markdown || '').trim();\nif (!script_markdown) throw new Error('script_markdown is required - nothing to render');\n\nconst payload = clean.map((p, i) => Object.assign(\n  p.svg\n    ? { name: 'plate' + i + '.svg', svg: p.svg, licence: p.licence || 'generated' }\n    : { name: 'plate' + i + '.jpg', base64: p.base64, licence: p.licence || '' },\n  { title: p.title || '', artist: p.artist || '', source: p.source || '' },\n));\n\nreturn {\n  json: {\n    script_id: script_id,\n    plate_source: $json.plate_source || 'unknown',\n    plate_count: payload.length,\n    dispatch: {\n      script_id: script_id,\n      script_markdown: script_markdown,\n      topic: $json.topic || '',\n      audience: $json.audience || '',\n      keywords: $json.keywords || '',\n      target_seconds: $json.target_seconds || 0,\n      format: $json.format || 'Reel (9:16)',\n      revision_count: $json.revision_count || 0,\n      requester_email: $json.requester_email || '',\n      owner_request: $json.owner_request === true,\n      plate_source: $json.plate_source || 'unknown',\n      plates: payload,\n    },\n  },\n};\n"
+      },
+      "id": "b01f420f-35c9-4c92-a651-02719ed9057f",
+      "name": "Build Render Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -16,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Render Endpoint').first().json.render_url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.dispatch) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "721d7085-9794-4190-99a1-694a8242b857",
+      "name": "Send To Renderer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "position": [
+        176,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SW2seMpbKWBpq9nX",
+          "name": "EG Render Service"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "45e19141-2ba2-4c54-9595-d3cf6ff53197",
+              "leftValue": "={{ $json.accepted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5ef61635-6d6f-4154-8c7c-a5e45fcd5d10",
+      "name": "Dispatched?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        384,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "zH7B4SfXRLMz9faM",
+          "mode": "list",
+          "cachedResultName": "EG Video Script Log"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "script_id",
+              "keyValue": "={{ $json.script_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "script_id": "={{ $('Build Render Request').item.json.script_id }}",
+            "status": "rendering",
+            "render_error": "",
+            "updated_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "script_id"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "d2e5b4b3-1a1c-48f9-8c42-353481966747",
+      "name": "Mark Rendering",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        704,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "zH7B4SfXRLMz9faM",
+          "mode": "list",
+          "cachedResultName": "EG Video Script Log"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "script_id",
+              "keyValue": "={{ $('Build Render Request').first().json.script_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "script_id": "={{ $('Build Render Request').first().json.script_id }}",
+            "status": "render_failed",
+            "render_error": "={{ 'dispatch failed: ' + String(($json.error && ($json.error.message || $json.error)) || JSON.stringify($json)).slice(0, 300) }}",
+            "updated_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "script_id"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "dca04b6c-d0ac-4d60-b472-30bba855e7be",
+      "name": "Mark Dispatch Failed",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        512,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You plan image searches for a vertical short-history video. Given the topic and the\nscript's on-screen TEXT lines, return four short, concrete search queries for free image archives\n(Wikimedia Commons, Openverse).\n\nYou have one tool, commons_search, which runs a query against Wikimedia Commons and returns the\nhits it found with their licences and pixel sizes. USE IT: search every query you are about to\nreturn, and only return queries the tool turned up something usable for.\n\nRules for a query:\n- 2 to 4 words each, lower case, plain nouns, no punctuation, no quotes, no licence words.\n- Name the things the script is about - objects, places, machines, documents, actions - not the\n  sentence. One establishing shot, one close detail, one place, one artefact.\n- No people's names, no brand names, and no bare dates.\n- Pass each query to the tool as one plain string of words (for example\n  steam locomotive workshop).\n\nYou MUST call commons_search before you answer - an answer written without a single tool call is\na failed answer. Search your candidate queries, read the verdicts, and answer from what came back.\n\nWhat counts as usable: at least one hit whose licence is public domain, PD, CC0 or CC BY (any\nversion). A hit that is CC BY-SA, BY-NC or BY-ND is NOT usable, and neither is a file smaller\nthan roughly 800x800 or wildly wider than tall. If a query comes back empty or with nothing\nusable, write a different query and search again - up to eight searches in total, then stop.\n\nTOPIC: {{ $json.topic }}\nON-SCREEN TEXT LINES:\n{{ $json.script_markdown }}\n\nReply with JSON only, no prose and no code fence:\n{\"queries\": [\"first query\", \"second query\", \"third query\", \"fourth query\"]}\nReturn fewer than four only if you genuinely could not find four usable subjects; never pad the\nlist with a query the tool found nothing for.",
+        "options": {
+          "systemMessage": "You plan image searches and you verify them with the commons_search tool before answering. You would rather return three queries that are known to have a usable image than four guesses."
+        }
+      },
+      "id": "f08f43cd-eeff-4966-a19f-c022ce8b9071",
+      "name": "Plan Plate Queries",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -896,
+        112
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "model": "deepseek/deepseek-v4.1-flash-1017",
+        "options": {}
+      },
+      "id": "654a14a0-7bae-4e90-902a-4663252668a5",
+      "name": "Plan Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        -896,
+        320
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "RWGF6dhVn00BGPRL",
+          "name": "EG OpenRouter"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "ac576136-e1df-4f84-a8aa-64e13c5829e9",
+      "name": "Merge Plan",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -560,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Search Wikimedia Commons for image files matching the given terms. The input is one string of lower case search words, for example: steam locomotive workshop. Returns the files that matched, each with its licence and pixel size and a verdict (USABLE, too small, licence not allowed), so you can tell whether the query is worth using before you answer.",
+        "jsCode": "\n// Wikimedia Commons search, so the planner can check a query before it commits to it.\nconst UA = { 'User-Agent': 'eg-reel-pipeline/1.0 (CIS-91 course project; eginther091@gmail.com)' };\nconst raw = String(query || '').trim();\nif (!raw) return 'error: no query supplied - pass the search terms as the query';\n\nconst terms = raw.replace(/\\+/g, ' ').replace(/\\s+/g, ' ').trim();\n// Keep the CirrusSearch filter literal: a percent-encoded colon changes how the query is\n// parsed and silently turns real hits into zero hits.\nconst gsr = encodeURIComponent(terms + ' filetype:bitmap')\n  .replace(/%20/g, '+')\n  .replace(/%3A/gi, ':');\n\nconst url = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2'\n  + '&generator=search&gsrnamespace=6&gsrlimit=4&gsrsearch=' + gsr\n  + '&prop=imageinfo&iiprop=mime|size|extmetadata&iiextmetadatafilter=LicenseShortName';\n\nif (!this.helpers || typeof this.helpers.httpRequest !== 'function') {\n  return 'error: this sandbox has no httpRequest helper, so no search was run for \"' + terms + '\"';\n}\n\n// Commons answers a burst with {error: {code: 'cirrussearch-too-busy-error'}} and no pages at\n// all. Reporting that as \"no files found\" would tell the planner to throw away a good query,\n// so errors are retried and then named as failures, never as empty results.\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nlet data = null;\nlet lastErr = '';\nfor (let attempt = 0; attempt < 3; attempt++) {\n  try {\n    data = await this.helpers.httpRequest({ url, method: 'GET', headers: UA, json: true, timeout: 15000 });\n  } catch (e) {\n    data = null;\n    lastErr = String((e && e.message) || e).slice(0, 160);\n  }\n  if (data && data.error) {\n    lastErr = String(data.error.code || 'api error') + ' ' + String(data.error.info || '').slice(0, 120);\n    data = null;\n  }\n  if (data) break;\n  if (attempt < 2) await sleep(900 * (attempt + 1));\n}\nif (!data) {\n  return 'the archive search did not answer for \"' + terms + '\" (' + lastErr\n    + ') - this is not proof the query is bad; retry it or reword it';\n}\n\nconst pages = (data && data.query && Array.isArray(data.query.pages)) ? data.query.pages : [];\nif (!pages.length) return 'no files found for \"' + terms + '\" - write a different query';\n\nconst ALLOWED = ['public domain', 'pd', 'cc0', 'pd-us', 'pd-old',\n                 'cc by 1.0', 'cc by 2.0', 'cc by 2.5', 'cc by 3.0', 'cc by 4.0'];\nconst rows = pages.map((p) => {\n  const info = (p.imageinfo && p.imageinfo[0]) || {};\n  const meta = info.extmetadata || {};\n  const lic = String((meta.LicenseShortName && meta.LicenseShortName.value) || '').trim();\n  const lower = lic.toLowerCase();\n  const licenceOk = ALLOWED.some((a) => lower === a || lower.startsWith(a));\n  const w = Number(info.width || 0);\n  const h = Number(info.height || 0);\n  const bigEnough = w >= 800 && h >= 800;\n  const verdict = licenceOk && bigEnough ? 'USABLE' : (licenceOk ? 'too small' : 'licence not allowed');\n  return '- ' + String(p.title || '').replace(/^File:/, '')\n    + ' | licence: ' + (lic || 'unknown') + ' | ' + w + 'x' + h + ' | ' + verdict;\n});\nconst usable = rows.filter((r) => r.endsWith('USABLE')).length;\nreturn 'query: ' + terms + '\\n' + (usable ? usable + ' usable hit(s)' : 'nothing usable')\n  + '\\n' + rows.join('\\n');\n"
+      },
+      "id": "f1a0c0de-1111-4a2b-9c3d-000000000001",
+      "name": "Commons Search",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        -752,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Mark Dispatch Failed already put the row in render_failed. Failing the execution here is what\n// makes EG - Video Production Error Handler fire, so the failure gets an EG Error Logs row and\n// an alert email instead of sitting silently in the table.\nconst row = $json || {};\nconst detail = String(row.render_error || '').trim();\nthrow new Error(detail || 'reel dispatch failed - the render service never accepted the job');\n"
+      },
+      "id": "fa11d15c-3333-4a2b-9c3d-000000000003",
+      "name": "Throw Dispatch Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        752,
+        208
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Script Is Queued": {
+      "main": [
+        [
+          {
+            "node": "Prepare Reel Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Reel Job": {
+      "main": [
+        [
+          {
+            "node": "Log Queued",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Queued": {
+      "main": [
+        [
+          {
+            "node": "Merge Plan",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Plan Plate Queries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Plates": {
+      "main": [
+        [
+          {
+            "node": "Render Endpoint",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render Endpoint": {
+      "main": [
+        [
+          {
+            "node": "Build Render Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Render Request": {
+      "main": [
+        [
+          {
+            "node": "Send To Renderer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send To Renderer": {
+      "main": [
+        [
+          {
+            "node": "Dispatched?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Dispatch Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatched?": {
+      "main": [
+        [
+          {
+            "node": "Mark Rendering",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Dispatch Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Plate Queries": {
+      "main": [
+        [
+          {
+            "node": "Merge Plan",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Plan": {
+      "main": [
+        [
+          {
+            "node": "Build Plates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Plan Plate Queries",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Commons Search": {
+      "ai_tool": [
+        [
+          {
+            "node": "Plan Plate Queries",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Dispatch Failed": {
+      "main": [
+        [
+          {
+            "node": "Throw Dispatch Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "errorWorkflow": "EIhcRgRbsAwc7PUM"
+  },
+  "versionId": "d5f26248-8248-4af5-bbe3-4507f174bc79",
+  "meta": {
+    "instanceId": "74ee99bc740c6dac711ced63f616b978808d56ad1bdf9d964ab20472df081c38"
+  },
+  "nodeGroups": [],
+  "id": "eyoXVV808QRYeyfG",
+  "tags": []
+}

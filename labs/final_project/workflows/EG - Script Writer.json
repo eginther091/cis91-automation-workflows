@@ -1,0 +1,1074 @@
+{
+  "name": "EG - Script Writer",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## EG - Video Production (main)\nTrigger: POST `/webhook/bca8dde2-47ad-430d-9de6-d47df7e54e1f` with header `X-Webhook-Secret`. The header is enforced by the `EG Brief Webhook` Header Auth credential on the Webhook node, so the secret value is not stored in this workflow; a missing or wrong header is rejected by n8n with 403 before the workflow runs. Body validation failures return 400.\nBody: `{ topic, audience, target_seconds, keywords[], format }` - `target_seconds` is clamped to 15-90 and defaults to 30; `format` defaults to `Reel (9:16)`.\n\nDeliverable: a shoot-ready **Instagram Reel script** (hook, scene-by-scene VISUAL/TEXT/VO beats, caption, hashtags, CTA) instead of an article.\n\nFlow: webhook -> secret check -> Tavily research -> DeepSeek scriptwriter -> code quality gate (1 H1, 3-12 word hook, 4+ scenes, runtime within 85-125% of target at 2.5 words/sec, 5-15 hashtags, 40-2200 char caption) -> one self-correction pass if it fails -> log to `EG Video Script Log` -> sub-workflow `EG - Video Reel Assembly` (images + render).\n\n`Research Topic` authenticates with the `EG Tavily` httpHeaderAuth credential (key lives in the Windows vault under `tavily`). It runs with Continue On Error so scripting still proceeds when search fails.",
+        "height": 380,
+        "width": 480,
+        "color": 7
+      },
+      "id": "5ee80cc6-70db-4ff2-9d7c-29cac7481740",
+      "name": "Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1200,
+        -912
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bca8dde2-47ad-430d-9de6-d47df7e54e1f",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "6726252d-94f6-46bb-816a-abe0824578fc",
+      "name": "Content Brief Webhook",
+      "webhookId": "bca8dde2-47ad-430d-9de6-d47df7e54e1f",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -1184,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "NCxWbxmiaxAqEUox",
+          "name": "EG Brief Webhook"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// The shared secret is no longer checked here: this webhook uses the `EG Brief Webhook`\n// Header Auth credential, so n8n rejects a missing or wrong X-Webhook-Secret header with a\n// 403 before the workflow runs. This node validates the brief body only.\nconst body = $json.body && typeof $json.body === 'object' ? $json.body : {};\n\nconst errors = [];\n\nconst topic = String(body.topic || '').trim();\nif (!topic) errors.push('body.topic is required');\n\nconst rawKeywords = body.keywords;\nconst keywords = Array.isArray(rawKeywords)\n  ? rawKeywords.map(String)\n  : String(rawKeywords || '').split(',').map((k) => k.trim()).filter(Boolean);\n\n// How many retries this brief has already used (0 for a first request). The approval\n// step increments it when you reject, and stops once MAX_RERUNS is reached.\nconst revision_count = Math.max(0, Math.min(99, Number(body.revision_count) || 0));\n\n// Who asked decides what Approve does: the owner password marks the request as EG's\n// (the review email goes to him and Approve publishes); a public request is emailed\n// to a verified address and Approve only ends it.\nconst owner_request = body.owner_request === true;\nconst requester_email = String(body.requester_email || '').trim().toLowerCase();\nif (!owner_request && !/^[^@\\s]{1,64}@[^@\\s.]+(\\.[^@\\s.]+)+$/.test(requester_email)) {\n  errors.push('body.requester_email must be a valid address for a public request');\n}\n\n// Reels run 15-90 seconds; default to a 30-second cut.\nconst requested = Number(body.target_seconds);\nconst target_seconds = requested > 0 ? Math.min(90, Math.max(15, Math.round(requested))) : 30;\n\nreturn {\n  json: {\n    authorized: errors.length === 0,\n    revision_count,\n    requester_email,\n    owner_request,\n    validation_errors: errors,\n    brief: {\n      topic,\n      audience: String(body.audience || 'general Instagram audience').trim(),\n      format: String(body.format || 'Reel (9:16)').trim(),\n      target_seconds,\n      keywords,\n    },\n    received_at: new Date().toISOString(),\n  },\n};"
+      },
+      "id": "f6d3801f-6cb1-427d-867e-c1b884690736",
+      "name": "Validate Brief & Secret",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "f1153870-49c9-4582-8f04-ff5fff9062e0",
+              "leftValue": "={{ $json.authorized }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a2bc3acb-e27e-4f02-b9fb-5467f9789fbb",
+      "name": "Brief Authorized?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -736,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: 'error', errors: $json.validation_errors } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "4b293939-6e43-42d1-8bdb-9fd7474dbe4e",
+      "name": "Respond 400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        -528,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.tavily.com/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: $json.brief.topic + ' instagram reel script' + ($json.brief.keywords.length ? ' ' + $json.brief.keywords.join(' ') : ''), search_depth: 'basic', max_results: 5, include_answer: false }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "id": "ded29c95-ccd5-44d0-bdfa-d6df1a9e919d",
+      "name": "Research Topic (Tavily)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "position": [
+        -528,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Nw2Ph5WYHShdnwiR",
+          "name": "EG Tavily"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Turn the Tavily response into a context block. A failed call is not fatal:\n// the research step runs with Continue On Error, so scripting continues on the brief alone.\nconst brief = $('Validate Brief & Secret').first().json.brief;\nconst hits = $json?.results;\n\nconst sources = [];\nconst snippets = [];\nif (Array.isArray(hits)) {\n  for (const hit of hits.slice(0, 5)) {\n    const title = String(hit.title || hit.url || 'source');\n    const body = String(hit.content || '').replace(/\\s+/g, ' ').trim();\n    sources.push({ title, url: hit.url || '', score: hit.score });\n    snippets.push('- ' + title + (hit.url ? ' (' + hit.url + ')' : '') + ': ' + body.slice(0, 700));\n  }\n}\n\nconst research_ok = snippets.length > 0;\n\nreturn {\n  json: {\n    brief,\n    research_ok,\n    research_sources: sources,\n    research_context: research_ok\n      ? snippets.join('\\n')\n      : 'No live research results were returned for \"' + brief.topic + '\". Script from the brief and general domain knowledge.',\n  },\n};"
+      },
+      "id": "a3102700-7b77-43f1-b9de-5041fdd05652",
+      "name": "Extract Research",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -336,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": "deepseek/deepseek-v4.1-flash-1017",
+        "options": {}
+      },
+      "id": "554e0705-a99d-4865-8242-19c7da80aeab",
+      "name": "Drafter Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        -128,
+        224
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "RWGF6dhVn00BGPRL",
+          "name": "EG OpenRouter"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are the scriptwriter for a college social video team. Write a complete, shoot-ready Instagram Reel script.\n\nTOPIC / ANGLE: {{ $json.brief.topic }}\nAUDIENCE: {{ $json.brief.audience }}\nFORMAT: {{ $json.brief.format }}, about {{ $json.brief.target_seconds }} seconds of finished video\nKEYWORDS TO WORK IN NATURALLY: {{ $json.brief.keywords.length ? $json.brief.keywords.join(', ') : 'none supplied' }}\n\nRESEARCH CONTEXT (may be empty):\n{{ $json.research_context }}\n\nOUTPUT SHAPE - use exactly these Markdown sections, in this order\n# <title, max 60 characters>\n\n**Format:** {{ $json.brief.format }} | **Target length:** {{ $json.brief.target_seconds }}s | **Audience:** {{ $json.brief.audience }}\n\n## Opening (0:00-0:03)\nVO: one spoken line, 12 words or fewer\nTEXT: the on-screen text for those first three seconds\n\n## Scene 1 | 0:03-0:07\nVISUAL: what the camera shows\nTEXT: the on-screen text\nVO: the spoken line\n\n## Scene 2 | 0:07-0:11\n...one block per beat, 4 to 7 scenes, 3-8 seconds each; the scene timings must add up to the target\n\n## Caption\nThe caption the creator publishes under the Reel. First line stops the scroll. 2200 characters maximum.\n\n## Hashtags\n5-15 niche hashtags on one line\n\n## CTA\nOne line telling the viewer what to do\n\nHARD RULES\n1. Output ONLY the script. No preamble, no \"Here is your script\", no closing commentary, no code fences.\n2. Use the \"## \" headings exactly as written, and only those: Opening, Scene N, Caption, Hashtags, CTA. \"Opening\" is a production label for the first beat - the words \"hook\" and \"info dump\" (or \"infodump\") must not appear anywhere in the script, on-screen text, title or caption.\n3. Spoken copy goes only on VO lines, one or two short conversational sentences per scene. Aim for about 2.5 spoken words per second of the target.\n4. Do not invent statistics, quotes or product claims the research context cannot support. If research is thin, stay general.\n5. No emoji in VO lines; emoji are fine in TEXT and the Caption.\n6. Write it the way a person talks. Never present the content as a numbered list of facts: no \"Fact 1\", \"Number one\", \"First of three\", \"Reason #2\", no \"step 1 / step 2\". Each scene should flow out of the one before it with plain connective language (\"and that is why...\", \"the problem was...\", \"so what changed...\"), not enumeration.\n7. TEXT lines are short, natural phrases a viewer would read on screen - no labels, no section names, no ALL-CAPS category tags.\n8. Every scene must add something new to the story. Prefer concrete, specific detail over general claims.\n9. The line under the single \"# \" heading is the title itself, and viewers see it on the finished reel. Give the title text only - no \"Working title:\", \"Title:\", \"Draft\" or any other label, no length note, no quotes.",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are a precise social video scriptwriter. You write spoken copy that sounds like a person telling a story, never like a numbered list, and you never add commentary around the script."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "9af54a61-ab77-4ea1-bf6b-8f8dcd5e7ef6",
+      "name": "Draft Script",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        -128,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Quality gate: clean the reel script, measure it, and decide whether it is shoot-ready.\n// Metrics: opening-beat length, scene count, estimated runtime, hashtags, caption length.\nconst brief = $('Extract Research').first().json.brief;\nconst research_ok = $('Extract Research').first().json.research_ok;\nlet script = String($json.output ?? $json.text ?? '');\n\n// Strip a wrapping code fence and any preamble the model wrote before the title.\nscript = script.trim().replace(/^```(?:markdown|md)?[ \\t]*\\n?/i, '').replace(/\\n?```[ \\t]*$/, '').trim();\nconst firstHeading = script.search(/^#[ \\t]+\\S/m);\nif (firstHeading > 0) script = script.slice(firstHeading).trim();\n\n// Split the script into its \"## \" sections so each check reads its own block.\nconst sections = {};\nlet section = null;\nfor (const line of script.split('\\n')) {\n  const heading = line.match(/^##[ \\t]+(.*)$/);\n  if (heading) {\n    section = heading[1].trim();\n    if (!(section in sections)) sections[section] = [];\n  } else if (section) {\n    sections[section].push(line);\n  }\n}\nconst findSection = (re) => {\n  const hit = Object.keys(sections).find((name) => re.test(name));\n  return hit ? sections[hit].join('\\n').trim() : '';\n};\nconst wordsIn = (text) => String(text).split(/\\s+/).filter((w) => /[A-Za-z0-9]/.test(w));\nconst spokenLines = (text) => String(text)\n  .split('\\n')\n  .map((line) => line.match(/^[ \\t]*VO[ \\t]*[:|-][ \\t]*(.+)$/i))\n  .filter(Boolean)\n  .map((match) => match[1]);\nconst voWords = () => wordsIn(script.split('\\n').map((line) => {\n  const m = line.match(/^[ \\t]*VO[ \\t]*[:|-][ \\t]*(.+)$/i);\n  return m ? m[1] : '';\n}).join(' ')).length;\nconst hashtagsIn = (text) => (String(text).match(/#[A-Za-z0-9_]+/g) || []);\n\n// The first beat is labelled \"Opening\" in the script; \"hook\" stays accepted for older rows.\nconst hook = findSection(/^(opening|hook)/i);\nconst hook_lines = spokenLines(hook);\nconst hook_word_count = wordsIn(hook_lines.length ? hook_lines.join(' ') : hook).length;\n\nconst vo_word_count = voWords();\nconst script_words = wordsIn(script).length;\n// Roughly 2.5 spoken words per second (150 wpm) is a natural Reels pace.\nconst estimated_seconds = Math.round(vo_word_count / 2.5);\n\nconst scene_count = Object.keys(sections).filter((name) => /^scene\\s*\\d+/i.test(name)).length;\nconst caption = findSection(/^caption/i);\nconst caption_chars = caption.length;\nconst hashtag_count = hashtagsIn(findSection(/^hashtags?/i)).length;\nconst h1_count = (script.match(/^#[ \\t]+\\S/gm) || []).length;\n\n// Gate: one title, a short hook, 4+ scenes, runtime near target, 5-15 hashtags, a real caption.\nconst min_seconds = Math.ceil(brief.target_seconds * 0.85);\nconst max_seconds = Math.ceil(brief.target_seconds * 1.25);\nconst title_ok = h1_count === 1;\nconst hook_ok = hook_word_count >= 3 && hook_word_count <= 12;\nconst scenes_ok = scene_count >= 4;\nconst duration_ok = estimated_seconds >= min_seconds && estimated_seconds <= max_seconds;\nconst hashtags_ok = hashtag_count >= 5 && hashtag_count <= 15;\nconst caption_ok = caption_chars >= 40 && caption_chars <= 2200;\nconst quality_passed = title_ok && hook_ok && scenes_ok && duration_ok && hashtags_ok && caption_ok;\n\nconst quality_notes = [];\nif (!title_ok) quality_notes.push('Expected exactly one H1 title (\"# Title\"), found ' + h1_count + '.');\nif (!hook_ok) quality_notes.push('The opening beat needs 3-12 spoken words; found ' + hook_word_count + '.');\nif (!scenes_ok) quality_notes.push('Expected at least four \"## Scene N\" blocks; found ' + scene_count + '.');\nif (!duration_ok) quality_notes.push('Estimated runtime is ' + estimated_seconds + 's; target is ' + brief.target_seconds + 's (' + min_seconds + '-' + max_seconds + 's allowed).');\nif (!hashtags_ok) quality_notes.push('Expected 5-15 hashtags under \"## Hashtags\"; found ' + hashtag_count + '.');\nif (!caption_ok) quality_notes.push('Caption must be 40-2200 characters; found ' + caption_chars + '.');\n\nreturn {\n  json: {\n    script_id: `EG-V-` + Date.now().toString(36).toUpperCase(),\n    brief,\n    revision_count: Number($('Validate Brief & Secret').first().json.revision_count || 0),\n    requester_email: String($('Validate Brief & Secret').first().json.requester_email || ''),\n    owner_request: $('Validate Brief & Secret').first().json.owner_request === true,\n    script_markdown: script,\n    target_seconds: brief.target_seconds,\n    estimated_seconds,\n    scene_count,\n    hook_word_count,\n    hashtag_count,\n    caption_chars,\n    script_words,\n    vo_word_count,\n    h1_count,\n    min_seconds,\n    max_seconds,\n    quality_passed,\n    quality_notes,\n    quality_status: (quality_passed ? 'Passed' : 'Failed') + ' quality gate',\n    research_ok,\n    created_at: new Date().toISOString(),\n  },\n};\n"
+      },
+      "id": "4938a2b4-171f-4b49-a679-0344ef65a19f",
+      "name": "Quality Gate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        192,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "28b3dd8e-8f0d-4f29-83c7-fadd54654299",
+              "leftValue": "={{ $json.quality_passed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a7dc91e1-4b79-4500-b9b9-4db250d09715",
+      "name": "Quality Passed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        384,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": "deepseek/deepseek-v4.1-flash-1017",
+        "options": {}
+      },
+      "id": "88aaafa5-6dbf-4cf8-9bd4-d5fd302579c6",
+      "name": "Self-Correct Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        560,
+        432
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "RWGF6dhVn00BGPRL",
+          "name": "EG OpenRouter"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=The script below failed the quality gate.\n\nFAILED CHECKS\n{{ $json.quality_notes.join('\\n') }}\n\nMEASURED: {{ $json.estimated_seconds }}s estimated ({{ $json.target_seconds }}s target), {{ $json.scene_count }} scenes, opening {{ $json.hook_word_count }} words, {{ $json.hashtag_count }} hashtags, caption {{ $json.caption_chars }} characters.\n\nRewrite the script so every failed check passes. Keep the same topic, audience, format and voice, keep the required Markdown headings (Opening, Scene N, Caption, Hashtags, CTA), keep the words \"hook\" and \"info dump\" out of the copy, and keep the points flowing as prose rather than a numbered list, and output ONLY the corrected script - no preamble, no notes, no code fences.\n\nSCRIPT\n{{ $json.script_markdown }}",
+        "options": {
+          "systemMessage": "You are a meticulous script editor who fixes pacing and caption length without changing the writer's voice, and who never lets the words \"hook\" or \"info dump\" back into the copy."
+        }
+      },
+      "id": "25bb379d-60ed-424f-8ee5-f13309059aa7",
+      "name": "Self-Correct Draft",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        560,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Quality gate: clean the reel script, measure it, and decide whether it is shoot-ready.\n// Metrics: hook length, scene count, estimated runtime, hashtags, caption length.\nconst brief = $('Extract Research').first().json.brief;\nconst research_ok = $('Extract Research').first().json.research_ok;\nlet script = String($json.output ?? $json.text ?? '');\n\n// Strip a wrapping code fence and any preamble the model wrote before the title.\nscript = script.trim().replace(/^```(?:markdown|md)?[ \\t]*\\n?/i, '').replace(/\\n?```[ \\t]*$/, '').trim();\nconst firstHeading = script.search(/^#[ \\t]+\\S/m);\nif (firstHeading > 0) script = script.slice(firstHeading).trim();\n\n// Split the script into its \"## \" sections so each check reads its own block.\nconst sections = {};\nlet section = null;\nfor (const line of script.split('\\n')) {\n  const heading = line.match(/^##[ \\t]+(.*)$/);\n  if (heading) {\n    section = heading[1].trim();\n    if (!(section in sections)) sections[section] = [];\n  } else if (section) {\n    sections[section].push(line);\n  }\n}\nconst findSection = (re) => {\n  const hit = Object.keys(sections).find((name) => re.test(name));\n  return hit ? sections[hit].join('\\n').trim() : '';\n};\nconst wordsIn = (text) => String(text).split(/\\s+/).filter((w) => /[A-Za-z0-9]/.test(w));\nconst spokenLines = (text) => String(text)\n  .split('\\n')\n  .map((line) => line.match(/^[ \\t]*VO[ \\t]*[:|-][ \\t]*(.+)$/i))\n  .filter(Boolean)\n  .map((match) => match[1]);\nconst voWords = () => wordsIn(script.split('\\n').map((line) => {\n  const m = line.match(/^[ \\t]*VO[ \\t]*[:|-][ \\t]*(.+)$/i);\n  return m ? m[1] : '';\n}).join(' ')).length;\nconst hashtagsIn = (text) => (String(text).match(/#[A-Za-z0-9_]+/g) || []);\n\nconst hook = findSection(/^(opening|hook)/i);\nconst hook_lines = spokenLines(hook);\nconst hook_word_count = wordsIn(hook_lines.length ? hook_lines.join(' ') : hook).length;\n\nconst vo_word_count = voWords();\nconst script_words = wordsIn(script).length;\n// Roughly 2.5 spoken words per second (150 wpm) is a natural Reels pace.\nconst estimated_seconds = Math.round(vo_word_count / 2.5);\n\nconst scene_count = Object.keys(sections).filter((name) => /^scene\\s*\\d+/i.test(name)).length;\nconst caption = findSection(/^caption/i);\nconst caption_chars = caption.length;\nconst hashtag_count = hashtagsIn(findSection(/^hashtags?/i)).length;\nconst h1_count = (script.match(/^#[ \\t]+\\S/gm) || []).length;\n\n// Gate: one title, a short hook, 4+ scenes, runtime near target, 5-15 hashtags, a real caption.\nconst min_seconds = Math.ceil(brief.target_seconds * 0.85);\nconst max_seconds = Math.ceil(brief.target_seconds * 1.25);\nconst title_ok = h1_count === 1;\nconst hook_ok = hook_word_count >= 3 && hook_word_count <= 12;\nconst scenes_ok = scene_count >= 4;\nconst duration_ok = estimated_seconds >= min_seconds && estimated_seconds <= max_seconds;\nconst hashtags_ok = hashtag_count >= 5 && hashtag_count <= 15;\nconst caption_ok = caption_chars >= 40 && caption_chars <= 2200;\nconst quality_passed = title_ok && hook_ok && scenes_ok && duration_ok && hashtags_ok && caption_ok;\n\nconst quality_notes = [];\nif (!title_ok) quality_notes.push('Expected exactly one H1 title (\"# Title\"), found ' + h1_count + '.');\nif (!hook_ok) quality_notes.push('Hook needs 3-12 spoken words; found ' + hook_word_count + '.');\nif (!scenes_ok) quality_notes.push('Expected at least four \"## Scene N\" blocks; found ' + scene_count + '.');\nif (!duration_ok) quality_notes.push('Estimated runtime is ' + estimated_seconds + 's; target is ' + brief.target_seconds + 's (' + min_seconds + '-' + max_seconds + 's allowed).');\nif (!hashtags_ok) quality_notes.push('Expected 5-15 hashtags under \"## Hashtags\"; found ' + hashtag_count + '.');\nif (!caption_ok) quality_notes.push('Caption must be 40-2200 characters; found ' + caption_chars + '.');\n\nreturn {\n  json: {\n    script_id: $('Quality Gate').first().json.script_id,\n    brief,\n    revision_count: Number($('Quality Gate').first().json.revision_count || 0),\n    requester_email: String($('Quality Gate').first().json.requester_email || ''),\n    owner_request: $('Quality Gate').first().json.owner_request === true,\n    script_markdown: script,\n    target_seconds: brief.target_seconds,\n    estimated_seconds,\n    scene_count,\n    hook_word_count,\n    hashtag_count,\n    caption_chars,\n    script_words,\n    vo_word_count,\n    h1_count,\n    min_seconds,\n    max_seconds,\n    quality_passed,\n    quality_notes,\n    quality_status: (quality_passed ? 'Passed' : 'Failed') + ' quality gate' + ' (after one self-correction pass)',\n    research_ok,\n    created_at: $('Quality Gate').first().json.created_at,\n  },\n};\n"
+      },
+      "id": "d1340dfb-487d-4473-ac48-6f78278857e9",
+      "name": "Re-Quality Gate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        864,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: 'accepted', script_id: $json.script_id, target_seconds: $json.target_seconds, estimated_seconds: $json.estimated_seconds, scene_count: $json.scene_count, quality: $json.quality_status, next: 'editorial_review' } }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "adb9d8e2-120a-4bf0-acf6-50f3bdb18e90",
+      "name": "Respond 202 Accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1072,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "zH7B4SfXRLMz9faM",
+          "mode": "list",
+          "cachedResultName": "EG Video Script Log",
+          "cachedResultUrl": "/projects/BImGwWIz53STmF8l/datatables/zH7B4SfXRLMz9faM"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "script_id",
+              "keyValue": "={{ $json.script_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "script_id": "={{ $json.script_id }}",
+            "topic": "={{ $json.brief.topic }}",
+            "audience": "={{ $json.brief.audience }}",
+            "format": "={{ $json.brief.format }}",
+            "keywords": "={{ ($json.brief.keywords || []).join(', ') }}",
+            "target_seconds": "={{ $json.target_seconds }}",
+            "estimated_seconds": "={{ $json.estimated_seconds }}",
+            "script_words": "={{ $json.script_words }}",
+            "vo_word_count": "={{ $json.vo_word_count }}",
+            "scene_count": "={{ $json.scene_count }}",
+            "hook_word_count": "={{ $json.hook_word_count }}",
+            "hashtag_count": "={{ $json.hashtag_count }}",
+            "caption_chars": "={{ $json.caption_chars }}",
+            "research_ok": "={{ $json.research_ok }}",
+            "quality_status": "={{ $json.quality_status }}",
+            "revision_count": 0,
+            "status": "pending_review",
+            "doc_url": "",
+            "feedback": "",
+            "script_markdown": "={{ $json.script_markdown }}",
+            "created_at": "={{ $json.created_at }}",
+            "updated_at": "={{ new Date().toISOString() }}",
+            "requester_email": "={{ $('Validate Brief & Secret').first().json.requester_email }}",
+            "owner_request": "={{ $('Validate Brief & Secret').first().json.owner_request }}"
+          },
+          "matchingColumns": [
+            "script_id"
+          ],
+          "schema": [
+            {
+              "id": "script_id",
+              "displayName": "script_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "topic",
+              "displayName": "topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "audience",
+              "displayName": "audience",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "format",
+              "displayName": "format",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "keywords",
+              "displayName": "keywords",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "target_seconds",
+              "displayName": "target_seconds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "estimated_seconds",
+              "displayName": "estimated_seconds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "script_words",
+              "displayName": "script_words",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "vo_word_count",
+              "displayName": "vo_word_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "scene_count",
+              "displayName": "scene_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "hook_word_count",
+              "displayName": "hook_word_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "hashtag_count",
+              "displayName": "hashtag_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "caption_chars",
+              "displayName": "caption_chars",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "research_ok",
+              "displayName": "research_ok",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "quality_status",
+              "displayName": "quality_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "revision_count",
+              "displayName": "revision_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "doc_url",
+              "displayName": "doc_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "feedback",
+              "displayName": "feedback",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "script_markdown",
+              "displayName": "script_markdown",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3c209160-1933-4638-bab8-f86db25ec6c3",
+      "name": "Log Draft",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "eyoXVV808QRYeyfG",
+          "mode": "list",
+          "cachedResultName": "EG - Video Reel Assembly",
+          "cachedResultUrl": "/workflow/eyoXVV808QRYeyfG"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "script_markdown": "={{ $json.script_markdown }}",
+            "script_id": "={{ $json.script_id }}",
+            "topic": "={{ $json.brief.topic }}",
+            "audience": "={{ $json.brief.audience }}",
+            "format": "={{ $json.brief.format }}",
+            "keywords": "={{ ($json.brief.keywords || []).join(', ') }}",
+            "target_seconds": "={{ $json.target_seconds }}",
+            "estimated_seconds": "={{ $json.estimated_seconds }}",
+            "script_words": "={{ $json.script_words }}",
+            "vo_word_count": "={{ $json.vo_word_count }}",
+            "scene_count": "={{ $json.scene_count }}",
+            "hook_word_count": "={{ $json.hook_word_count }}",
+            "hashtag_count": "={{ $json.hashtag_count }}",
+            "caption_chars": "={{ $json.caption_chars }}",
+            "research_ok": "={{ $json.research_ok }}",
+            "quality_status": "={{ $json.quality_status }}",
+            "created_at": "={{ $json.created_at }}",
+            "revision_count": "={{ $('Quality Gate').first().json.revision_count }}",
+            "requester_email": "={{ $('Quality Gate').first().json.requester_email }}",
+            "owner_request": "={{ $('Quality Gate').first().json.owner_request }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "script_markdown",
+              "displayName": "script_markdown",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "script_id",
+              "displayName": "script_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "topic",
+              "displayName": "topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "audience",
+              "displayName": "audience",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "format",
+              "displayName": "format",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "keywords",
+              "displayName": "keywords",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "target_seconds",
+              "displayName": "target_seconds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "estimated_seconds",
+              "displayName": "estimated_seconds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "script_words",
+              "displayName": "script_words",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "vo_word_count",
+              "displayName": "vo_word_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "scene_count",
+              "displayName": "scene_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "hook_word_count",
+              "displayName": "hook_word_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "hashtag_count",
+              "displayName": "hashtag_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "caption_chars",
+              "displayName": "caption_chars",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "research_ok",
+              "displayName": "research_ok",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "boolean",
+              "removed": false
+            },
+            {
+              "id": "quality_status",
+              "displayName": "quality_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "revision_count",
+              "displayName": "revision_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "caption",
+              "displayName": "caption",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "hashtags",
+              "displayName": "hashtags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "requester_email",
+              "displayName": "requester_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "owner_request",
+              "displayName": "owner_request",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "boolean"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "d6ff9c5a-a2a1-45a8-aa6a-435b165707d0",
+      "name": "Queue Reel",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        -16
+      ]
+    }
+  ],
+  "pinData": {
+    "Draft Article": [
+      {
+        "json": {
+          "output": "# How Transfer Credits Work for California Community College Students\n\nAs a first-year CIS student at a California community college, you may already be planning your transfer. One question comes up fast: will my courses count? The short answer is that transfer credit is decided by the school you want to attend, not by the community college alone. Each university reviews your coursework under its own rules. Three ideas drive the process: transfer credit, articulation, and transcripts.\n\n## The Receiving School Sets the Rules\n\nTransfer credit is credit a university accepts for coursework you completed somewhere else. The receiving school decides what counts. In general, baccalaureate-level courses completed at an accredited two- or four-year college are considered for degree credit. Remedial courses usually do not count. Accreditation matters. So does the course level and content.\n\nRules differ by system and campus. Sacramento State, for example, grants credit for baccalaureate-level courses from institutionally accredited colleges, with remedial courses excluded. UC campuses use transferable course agreements to build campus-specific articulation agreements with California community colleges. USC publishes articulation agreements with California community colleges by region and college. Those agreements list courses that meet general education categories, core requirements, or USC course equivalents. Courses not listed may still transfer in some cases, but you should not assume it.\n\nFor CIS students, this means a programming course, math course, or database course may be accepted at one school and treated as an elective at another. Check the target school's rules before you enroll.\n\n## Articulation Is the Course Map\n\nArticulation is a formal agreement that a community college course is comparable to, or acceptable in lieu of, a course at a university. Course-by-course agreements specify which community college courses match courses at a particular campus. UC articulation analysts review submitted material and post updated transferable course agreements on ASSIST. That is why the same course can be articulated at one UC campus but not another.\n\nNot all transferable courses are articulated. A course may receive subject credit to meet a requirement without a formal articulation agreement. That difference matters. \"Transferable\" means the course can count for credit. \"Articulated\" means it has a specific match or requirement value at a campus. A CIS course might transfer as an elective but not satisfy a lower-division major requirement. Your academic advisor or college office can confirm whether a transfer course can substitute for a requirement and whether the institution is regionally accredited.\n\n## Your Transcripts Tell the Story\n\nTranscripts are the official record of your coursework. The receiving school evaluates your transfer credit from your transcripts and its articulation agreements. You must send official transcripts from every college you have attended. Do not rely on unofficial copies or screenshots. If you attended an overseas institution, the school may also need proof of accreditation and information about the regular curriculum. Translated transcripts may be required.\n\nAfter you send transcripts, check your evaluation in the student portal. If a course is missing or placed in the wrong category, ask your advisor or admissions office. Advisor confirmation is essential. Articulation tools are guides. They do not replace a final credit evaluation.\n\n## Build a Transfer Plan Early\n\nStart with ASSIST for California community college courses that transfer to UC and CSU campuses. For private schools, use the school's own articulation agreements. Then meet with a counselor or advisor every term. Choose courses that satisfy both general education and lower-division major preparation for your target schools.\n\nFor CIS, do not take a course just because it sounds technical. Confirm that it is articulated for your major. Keep backup schools. A course plan for one UC campus may not work for a CSU or a private university. The California Community Colleges Chancellor's Office coordinates with UC, CSU, the Association of Independent California Colleges and Universities, and other partners to support transfer. But you still need to verify your own courses.\n\n## Common Mistakes to Avoid\n\nDo not assume all credits transfer. Do not assume one campus's articulation agreement applies to another. Do not wait until your last semester to check. Do not skip official transcripts. Do not confuse transferable credit with major credit. And do not rely on an old agreement page. Check ASSIST and the receiving school's current articulation page. Keep copies of your transcripts and advising notes. Ask before you enroll, not after.\n\n## Key Takeaways\n\n- Transfer credit is granted by the receiving school. Accreditation, course level, and content matter.\n- Articulation agreements map community college courses to university requirements, but they vary by campus and major.\n- Use ASSIST.org for UC and CSU transfer planning, and use each private school's own agreements.\n- Not all transferable courses are articulated. Some may earn subject credit only.\n- Send official transcripts from every college and check your evaluation.\n- Confirm with an academic advisor. Articulation tools are guides, not final approval."
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Content Brief Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Brief & Secret",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Brief & Secret": {
+      "main": [
+        [
+          {
+            "node": "Brief Authorized?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Brief Authorized?": {
+      "main": [
+        [
+          {
+            "node": "Research Topic (Tavily)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 400",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Research Topic (Tavily)": {
+      "main": [
+        [
+          {
+            "node": "Extract Research",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Research": {
+      "main": [
+        [
+          {
+            "node": "Draft Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drafter Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Draft Script",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quality Gate": {
+      "main": [
+        [
+          {
+            "node": "Quality Passed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quality Passed?": {
+      "main": [
+        [
+          {
+            "node": "Respond 202 Accepted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Self-Correct Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Self-Correct Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Self-Correct Draft",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Self-Correct Draft": {
+      "main": [
+        [
+          {
+            "node": "Re-Quality Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Re-Quality Gate": {
+      "main": [
+        [
+          {
+            "node": "Respond 202 Accepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond 202 Accepted": {
+      "main": [
+        [
+          {
+            "node": "Log Draft",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Queue Reel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Script": {
+      "main": [
+        [
+          {
+            "node": "Quality Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "errorWorkflow": "EIhcRgRbsAwc7PUM"
+  },
+  "versionId": "0fe71d42-d020-4e96-9147-b75b134510a8",
+  "meta": {
+    "instanceId": "74ee99bc740c6dac711ced63f616b978808d56ad1bdf9d964ab20472df081c38"
+  },
+  "nodeGroups": [],
+  "id": "zOM52BHI0S4gMY7B",
+  "tags": []
+}

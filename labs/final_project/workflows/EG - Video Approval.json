@@ -1,0 +1,1540 @@
+{
+  "name": "EG - Video Approval",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## EG - Video Approval (the only human gate)\n\nTriggered by the local render worker (`reels/pipeline/worker.py`) with a POST to `/webhook/eg-video-approval` and the `X-Webhook-Secret` header (enforced by the `EG Brief Webhook` Header Auth credential on the webhook node, so the secret is not stored in this workflow), once an MP4 exists on disk. The body carries the reel metadata, the **script markdown** and the **MP4 itself** (base64).\n\nSends you one email (Resend) with the MP4 attached as `EG-V-<id>.mp4` and the script attached as `EG-V-<id>.md`, plus one-click **approve / reject** links. It parks on a Wait node, then writes the decision back to `EG Video Script Log` (`approved` / `rejected`).\n\nNothing is published from here - publishing is a separate, still-unbuilt step that needs a Meta/IG app token. Approving only marks the row.\n\n\nPublish: `Publish To Instagram` posts to `/publish?wait=60`; `Publish Done?` reads the final `state`, and if it is still `running` the workflow waits 15s and polls `/publish/status` until it finishes, then logs the permalink or a real failure. Same contract as the ginther.dev build.\n\nPublish: `Publish To Instagram` POSTs to `/publish?wait=60`; `Publish Done?` reads the final `state`, and if it is still `running` the flow waits 15s and polls `/publish/status` until it finishes, then logs the permalink (or a genuine failure). Same contract as the ginther.dev build.",
+        "height": 380,
+        "width": 620,
+        "color": 7
+      },
+      "id": "a7f3c1e0-0000-4000-8000-000000000001",
+      "name": "Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -1472
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "eg-video-approval",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "a7f3c1e0-0000-4000-8000-000000000002",
+      "name": "Reel Ready",
+      "webhookId": "8b1f0f0d-2f9e-4b3e-9a2e-0c1d2e3f4a5b",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -208,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "NCxWbxmiaxAqEUox",
+          "name": "EG Brief Webhook"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// The local render worker is the only caller. It sends the shared secret header, the\n// rendered file's details, the script that produced it, and the MP4 bytes (base64).\n// The secret itself is enforced by the `EG Brief Webhook` Header Auth credential on the\n// `Reel Ready` webhook; this node validates the body only.\nconst body = $json.body && typeof $json.body === 'object' ? $json.body : {};\n\nconst errors = [];\nconst script_id = String(body.script_id || '').trim();\nif (!script_id) errors.push('body.script_id is required');\nconst video_path = String(body.video_path || '').trim();\nif (!video_path) errors.push('body.video_path is required');\nconst script_markdown = String(body.script_markdown || '').trim();\nif (!script_markdown) errors.push('body.script_markdown is required (the script is emailed for review)');\nconst video_base64 = String(body.video_base64 || '').replace(/\\s+/g, '');\nconst video_url = String(body.video_url || '').trim();\n// Long reels arrive as a signed URL instead: their MP4 is too big to base64 through n8n.\nif (!video_base64 && !video_url) {\n  errors.push('either body.video_base64 (small reels) or body.video_url (long reels) is required');\n} else if (video_base64 && !/^[A-Za-z0-9+/]+={0,2}$/.test(video_base64)) {\n  errors.push('body.video_base64 is not valid base64');\n}\n\nreturn {\n  json: {\n    authorized: errors.length === 0,\n    validation_errors: errors,\n    video_base64,\n    video_url,\n    job: {\n      script_id,\n      video_path,\n      script_markdown,\n      title: String(body.title || '').trim() || script_id,\n      topic: String(body.topic || '').trim(),\n      audience: String(body.audience || '').trim(),\n      seconds: Number(body.seconds) || 0,\n      bytes: Number(body.bytes) || 0,\n      voice: String(body.voice || '').trim(),\n      // the brief, so the review payload carries it and a REJECT can restart\n      // the whole pipeline from the same prompt\n      keywords: String(body.keywords || '').trim(),\n      target_seconds: Number(body.target_seconds) || 0,\n      format: String(body.format || 'Reel (9:16)').trim(),\n      revision_count: Number(body.revision_count) || 0,\n      requester_email: String(body.requester_email || '').trim(),\n      owner_request: body.owner_request === true,\n    },\n    received_at: new Date().toISOString(),\n  },\n};"
+      },
+      "id": "a7f3c1e0-0000-4000-8000-000000000003",
+      "name": "Validate Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "a7f3c1e0-0000-4000-8000-000000000041",
+              "leftValue": "={{ $json.authorized }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a7f3c1e0-0000-4000-8000-000000000004",
+      "name": "Call Authorized?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a7f3c1e0-0000-4000-8000-000000000005",
+      "name": "Drop Unauthorized",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        464,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// The one review email: the rendered MP4 and the script that produced it, attached, with\n// one-click approve / reject links around the Wait resume URL.\nconst job = $json.job || $json;\nconst videoBase64 = String($json.video_base64 || '').replace(/\\s+/g, '');\nconst videoUrl = String($json.video_url || '').trim();\nif (!videoBase64 && !videoUrl) throw new Error('No video_base64 or video_url - cannot email the reel');\nconst script = String(job.script_markdown || '').trim();\nif (!script) throw new Error('No script_markdown to attach - cannot email the script');\nif (typeof Buffer === 'undefined') throw new Error('Buffer unavailable in this Code node - cannot base64 the script');\n\nconst resumeUrl = String($execution.resumeUrl || '');\nif (!resumeUrl) throw new Error('Wait resume URL not available yet - cannot mint decision links');\n\nconst randHex = () => Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, '0');\nconst token = (globalThis.crypto && globalThis.crypto.randomUUID)\n  ? globalThis.crypto.randomUUID().replace(/-/g, '')\n  : randHex() + randHex() + randHex() + randHex();\n\nconst link = (decision) => {\n  const sep = resumeUrl.includes('?') ? '&' : '?';\n  return resumeUrl + sep + 'decision=' + encodeURIComponent(decision) + '&token=' + encodeURIComponent(token);\n};\nconst approveUrl = link('approve');\nconst rejectUrl = link('reject');\n\nconst NL = String.fromCharCode(10);\nconst OWNER_EMAIL = 'eginther091@gmail.com';\nconst isOwner = job.owner_request === true;\nconst requester = String(job.requester_email || '').trim();\nconst emailTo = isOwner ? OWNER_EMAIL : (requester || OWNER_EMAIL);\nconst emailBcc = isOwner ? '' : OWNER_EMAIL;\nconst titleMatch = script.match(/^#[ \\t]+(.+)$/m);\nconst title = titleMatch ? titleMatch[1].trim() : (job.title || job.topic || job.script_id);\nconst mp4Name = job.script_id + '.mp4';\nconst mdName = job.script_id + '.md';\nconst fileUrl = 'file:///' + String(job.video_path).replace(/\\\\/g, '/');\nconst mb = job.bytes ? (job.bytes / 1048576).toFixed(1) + ' MB' : 'unknown size';\n\nconst details = [\n  \"Reel '\" + title + \"' is rendered and ready for your decision.\",\n  '',\n  'Script id: ' + job.script_id,\n  'Topic:     ' + (job.topic || title),\n  'Audience:  ' + (job.audience || '(not set)'),\n  'Runtime:   ' + job.seconds.toFixed(1) + 's',\n  'Voice:     ' + (job.voice || 'unknown'),\n  'MP4:       ' + mp4Name + ' (' + mb + ')  ' + (videoBase64 ? '[attached]' : '[see the link below]'),\n  'Script:    ' + mdName + '  [attached]',\n].join(NL);\n\nconst text = [\n  details,\n  '',\n  'Attachments:',\n  '  ' + mp4Name + ' - the finished reel, watch it before deciding',\n  '  ' + mdName + ' - the script it was rendered from',\n  '',\n  (videoBase64\n    ? (isOwner ? 'WATCH IT FIRST: ' + fileUrl : 'Watch the MP4 attached above before deciding.')\n    : 'WATCH IT HERE: ' + videoUrl),\n  '',\n  'DECIDE (one click, one use):',\n  (isOwner ? '  Approve for publishing: ' : '  Accept this reel:       ') + approveUrl,\n  '  Reject and retry:       ' + rejectUrl,\n  '',\n  \"Accepting marks this reel delivered and ends the request - nothing is posted to Instagram.\",\n  \"Rejecting starts a fresh attempt from the same brief (up to 3 retries), then an apology.\",\n  (isOwner ? \"For EG's own requests the button reads \\\"Approve for publishing\\\" and does publish.\" : \"\"),\n].join(NL);\n\nconst esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst button = (label, url, bg) =>\n  '<a href=\"' + esc(url) + '\" style=\"display:inline-block;padding:10px 18px;margin:0 10px 10px 0;' +\n  'border-radius:6px;background:' + bg + ';color:#ffffff;text-decoration:none;' +\n  'font:600 14px/1.2 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;\">' + label + '</a>';\n\nconst html = [\n  '<div style=\"max-width:680px;font:15px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1f2328;\">',\n  '<div style=\"white-space:pre-wrap;margin:0 0 18px;\">' + esc(details) + '</div>',\n  (videoUrl ? '<div style=\"margin:0 0 14px;\"><a href=\"' + esc(videoUrl) + '\">Watch / download the reel (MP4)</a></div>' : ''),\n  (isOwner && videoBase64 ? '<div style=\"margin:0 0 18px;\"><a href=\"' + esc(fileUrl) + '\">Open the MP4 on the render machine</a></div>' : ''),\n  '<div style=\"margin:0 0 22px;\">',\n  button(isOwner ? 'Approve for publishing' : 'Accept this reel', approveUrl, '#1a7f37'),\n  button('Reject and retry', rejectUrl, '#b42318'),\n  '</div>',\n  '<div style=\"font-size:13px;color:#57606a;\">The script is attached as ' + esc(mdName) + '. ' +\n  (isOwner ? 'Nothing is published until you approve.' : 'Accepting ends the request; nothing is posted to Instagram.') + '</div>',\n  '</div>',\n].join('');\n\nconst out = {\n  ...job,\n  review_token: token,\n  resume_url: resumeUrl,\n  email_from: 'Reel Requests <reels@ginther.dev>',\n  email_to: emailTo,\n  email_bcc: emailBcc,\n  email_subject: \"Reel review - '\" + title + \"' (\" + job.seconds.toFixed(1) + 's)',\n  email_text: text,\n  email_html: html,\n  email_attachments: [\n    ...(videoBase64 ? [{ filename: mp4Name, content: videoBase64, content_type: 'video/mp4' }] : []),\n    { filename: mdName, content: Buffer.from(script, 'utf8').toString('base64'), content_type: 'text/plain' },\n  ],\n};\n// The script is already in the .md attachment - keep the node output lean.\ndelete out.script_markdown;\n\nreturn { json: out };\n"
+      },
+      "id": "a7f3c1e0-0000-4000-8000-000000000006",
+      "name": "Build Approval Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({ from: $('Build Approval Email').first().json.email_from, to: [$('Build Approval Email').first().json.email_to], subject: $('Build Approval Email').first().json.email_subject, html: $('Build Approval Email').first().json.email_html, text: $('Build Approval Email').first().json.email_text, attachments: $('Build Approval Email').first().json.email_attachments }, $('Build Approval Email').first().json.email_bcc ? { bcc: [$('Build Approval Email').first().json.email_bcc] } : {})) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "a7f3c1e0-0000-4000-8000-000000000007",
+      "name": "Send Reel Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 30000,
+      "position": [
+        896,
+        -144
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Gf1UAjUi7fTHd1rs",
+          "name": "EG Resend"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "options": {}
+      },
+      "id": "a7f3c1e0-0000-4000-8000-000000000008",
+      "name": "Await Decision",
+      "webhookId": "3c2b1a09-8f7e-4d6c-b5a4-9e8f7d6c5b4a",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1648,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// The decision arrives from the emailed link. The token must match this round's.\nconst sent = $('Build Approval Email').first().json;\nconst payload = $json || {};\nconst query = payload.query && typeof payload.query === 'object' ? payload.query : {};\nconst body = payload.body && typeof payload.body === 'object' ? payload.body : {};\nconst pick = (...keys) => {\n  for (const k of keys) {\n    const v = query[k] ?? body[k] ?? (typeof payload[k] === 'string' ? payload[k] : undefined);\n    if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();\n  }\n  return '';\n};\n\nconst raw = pick('decision', 'Decision');\nconst token = pick('token', 'sig', 'signature');\nif (!token || token !== sent.review_token) throw new Error('Approval link rejected: invalid or missing token');\n\nlet decision = 'Unknown';\nif (/^approve/i.test(raw)) decision = 'Approve';\nelse if (/reject|kill|no/i.test(raw)) decision = 'Reject';\nelse throw new Error('Approval link rejected: unrecognised decision \"' + raw + '\"');\n\nreturn {\n  json: {\n    ...sent,\n    decision,\n    decision_raw: raw,\n    decided_at: new Date().toISOString(),\n  },\n};"
+      },
+      "id": "a7f3c1e0-0000-4000-8000-000000000009",
+      "name": "Normalize Decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "a7f3c1e0-0000-4000-8000-000000000101",
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "Approve",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Approve"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "a7f3c1e0-0000-4000-8000-000000000102",
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "Reject",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Reject"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Unrecognised"
+        }
+      },
+      "id": "a7f3c1e0-0000-4000-8000-000000000010",
+      "name": "Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        2032,
+        -176
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "zH7B4SfXRLMz9faM",
+          "mode": "list",
+          "cachedResultName": "EG Video Script Log",
+          "cachedResultUrl": "/projects/BImGwWIz53STmF8l/datatables/zH7B4SfXRLMz9faM"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "script_id",
+              "keyValue": "={{ $('Normalize Decision').first().json.script_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "script_id": "={{ $('Normalize Decision').first().json.script_id }}",
+            "status": "approved",
+            "feedback": "={{ 'reel approved ' + $('Normalize Decision').first().json.decided_at + ($json.permalink ? ' | ' + $json.permalink : '') }}",
+            "render_error": "",
+            "video_path": "={{ $('Normalize Decision').first().json.video_path }}",
+            "rendered_seconds": "={{ $('Normalize Decision').first().json.seconds }}",
+            "updated_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "script_id"
+          ],
+          "schema": [
+            {
+              "id": "script_id",
+              "displayName": "script_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "feedback",
+              "displayName": "feedback",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "video_path",
+              "displayName": "video_path",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "rendered_seconds",
+              "displayName": "rendered_seconds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a7f3c1e0-0000-4000-8000-000000000011",
+      "name": "Log Approved",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2768,
+        -640
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "zH7B4SfXRLMz9faM",
+          "mode": "list",
+          "cachedResultName": "EG Video Script Log",
+          "cachedResultUrl": "/projects/BImGwWIz53STmF8l/datatables/zH7B4SfXRLMz9faM"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "script_id",
+              "keyValue": "={{ $json.script_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "script_id": "={{ $json.script_id }}",
+            "status": "rejected",
+            "feedback": "={{ 'reel rejected ' + $json.decided_at }}",
+            "video_path": "={{ $json.video_path }}",
+            "rendered_seconds": "={{ $json.seconds }}",
+            "updated_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "script_id"
+          ],
+          "schema": [
+            {
+              "id": "script_id",
+              "displayName": "script_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "feedback",
+              "displayName": "feedback",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "video_path",
+              "displayName": "video_path",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "rendered_seconds",
+              "displayName": "rendered_seconds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a7f3c1e0-0000-4000-8000-000000000012",
+      "name": "Log Rejected",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2176,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "a5e4b719-dd3a-4ca2-aca6-1d3f42774218",
+              "leftValue": "={{ !!($json.id) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8f1c7bc5-d3c6-4bf1-af33-a2b845491846",
+      "name": "Delivered?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1088,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 120
+      },
+      "id": "c53f1902-3257-4475-8cb1-091f67111dc5",
+      "name": "Retry Wait",
+      "webhookId": "fae53d29-3916-4d5c-be81-221cfc0a412c",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: $('Build Approval Email').first().json.email_from, to: [$('Build Approval Email').first().json.email_to], subject: $('Build Approval Email').first().json.email_subject, html: $('Build Approval Email').first().json.email_html, text: $('Build Approval Email').first().json.email_text, attachments: $('Build Approval Email').first().json.email_attachments }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "67fe1aeb-366d-44b2-8a73-39b7d2d92fa7",
+      "name": "Send Reel Email (retry)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 30000,
+      "position": [
+        1360,
+        112
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Gf1UAjUi7fTHd1rs",
+          "name": "EG Resend"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "7153d426-60a1-4023-a387-e862d0630aae",
+              "leftValue": "={{ !!($json.id) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "59ec4e0b-f8e7-45ba-ad3f-7387fd17004f",
+      "name": "Delivered After Retry?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1536,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "zH7B4SfXRLMz9faM",
+          "mode": "list",
+          "cachedResultName": "EG Video Script Log"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "script_id",
+              "keyValue": "={{ $('Build Approval Email').first().json.script_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "script_id": "={{ $('Build Approval Email').first().json.script_id }}",
+            "status": "rendered",
+            "render_error": "={{ 'review email never sent: ' + String(($json.error && ($json.error.message || $json.error.code)) || $json.message || 'unknown failure').slice(0, 200) }}",
+            "updated_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "script_id"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "fe69292e-c2be-42d9-8645-ef2dde042f0e",
+      "name": "Log Email Failed",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1712,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://reels.ginther.dev/publish?wait=60",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ script_id: $json.script_id, script_markdown: $('Reel Ready').first().json.body.script_markdown }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "51280c41-eb72-45a6-94ff-82235c3b8f13",
+      "name": "Publish To Instagram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 30000,
+      "position": [
+        2352,
+        -640
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SW2seMpbKWBpq9nX",
+          "name": "EG Render Service"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "zH7B4SfXRLMz9faM",
+          "mode": "list",
+          "cachedResultName": "EG Video Script Log"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "script_id",
+              "keyValue": "={{ $('Normalize Decision').first().json.script_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "script_id": "={{ $('Normalize Decision').first().json.script_id }}",
+            "status": "approved",
+            "feedback": "={{ 'reel approved ' + $('Normalize Decision').first().json.decided_at + ' | instagram publish FAILED' }}",
+            "render_error": "={{ ('publish failed: ' + String(($json.error && ($json.error.message || $json.error.code)) || $json.message || 'unknown error')).slice(0, 400) }}",
+            "video_path": "={{ $('Normalize Decision').first().json.video_path }}",
+            "updated_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "script_id"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "c7b56fff-168a-43e8-84bd-3bbafb5dcf5b",
+      "name": "Log Publish Failed",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2624,
+        -224
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Compose the \"your approval went through but Instagram refused it\" email.\n// Input is the row Log Publish Failed just upserted: it already holds render_error, so the\n// email cannot disagree with the table. Title/from/to come from Build Approval Email.\nconst row = $json || {};\nconst sent = $('Build Approval Email').first().json || {};\nconst decision = $('Normalize Decision').first().json || {};\n\nconst error = String(row.render_error || 'unknown error').slice(0, 600);\nconst scriptId = row.script_id || sent.script_id || 'unknown';\nconst title = sent.title || row.topic || scriptId;\nconst NL = String.fromCharCode(10);\n\nconst text = [\n  'Your approval went through, but Instagram did not accept the reel.',\n  'Nothing was published - the profile is unchanged.',\n  '',\n  'Reel:     ' + title,\n  'Script:   ' + scriptId,\n  'Runtime:  ' + Number(sent.seconds || row.rendered_seconds || 0).toFixed(1) + 's',\n  'Decided:  ' + (decision.decided_at || ''),\n  '',\n  'Reason recorded on the row:',\n  '  ' + error,\n  '',\n  'Usual causes: the render service or the tunnel was unreachable, the MP4 is missing',\n  'from the render machine, the Instagram token expired, or the 50-posts-per-day limit',\n  'was hit. The row in EG Video Script Log is marked approved with this error, so it is',\n  'safe to re-approve once the cause is fixed - a second publish is refused, not doubled.',\n].join(NL);\n\nconst esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst html = [\n  '<div style=\"max-width:640px;font:15px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1f2328;\">',\n  '<div style=\"margin:0 0 16px;font-size:17px;font-weight:600;color:#b42318;\">Nothing was published</div>',\n  '<div style=\"white-space:pre-wrap;margin:0 0 18px;\">' + esc(text) + '</div>',\n  '</div>',\n].join('');\n\nreturn {\n  json: {\n    email_from: sent.email_from,\n    email_to: sent.email_to,\n    email_subject: \"Reel publish FAILED - '\" + title + \"'\",\n    email_text: text,\n    email_html: html,\n    publish_error: error,\n  },\n};\n"
+      },
+      "id": "e8cb99b5-ce78-47ab-a6ec-f5571498f264",
+      "name": "Build Publish Failure Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2800,
+        -224
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: $json.email_from, to: [$json.email_to], subject: $json.email_subject, html: $json.email_html, text: $json.email_text }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "0ff312ba-3b56-4f1d-bded-f7e035057b78",
+      "name": "Send Publish Failure Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 30000,
+      "position": [
+        2992,
+        -224
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Gf1UAjUi7fTHd1rs",
+          "name": "EG Resend"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "23dcf0c8-d6cf-4f72-92c0-72d8806509fd",
+              "leftValue": "={{ $json.state === 'done' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "74187eac-4f12-4de1-8128-dfd9551d38b9",
+      "name": "Publish Done?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2560,
+        -640
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "06b39474-dd32-41df-9601-609c73edceaa",
+              "leftValue": "={{ $json.state === 'running' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a8902bc7-d050-4cb5-aa89-b3697d188970",
+      "name": "Publish Running?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2816,
+        -464
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 15
+      },
+      "id": "b5b9e046-9647-4299-9001-530960617477",
+      "name": "Wait For Publish",
+      "webhookId": "d46cca74-1880-41c6-aeda-30ab3cd780c1",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3008,
+        -464
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://reels.ginther.dev/publish/status?job_id={{ $json.job_id }}&wait=60",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "9fee4ab8-bf1a-47c4-964e-ea1defa4d765",
+      "name": "Check Publish",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3168,
+        -464
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SW2seMpbKWBpq9nX",
+          "name": "EG Render Service"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// A reject means \"same prompt, try again\" - but only up to MAX_RERUNS times. Past that we\n// stop and send one short apology instead of burning another render.\nconst d = $('Normalize Decision').first().json || {};\nconst MAX_RERUNS = 3;\nconst used = Number(d.revision_count) || 0;          // retries already spent on this brief\nconst attempt = used + 1;                            // this would-be retry\n\nconst topic = String(d.topic || '').trim();\nconst rawKeywords = d.keywords;\nconst keywords = Array.isArray(rawKeywords)\n  ? rawKeywords.map(String)\n  : String(rawKeywords || '').split(',').map((k) => k.trim()).filter(Boolean);\nlet seconds = Number(d.target_seconds) || 0;\nif (!seconds) seconds = Math.round(Number(d.seconds) || 30);\n\nreturn {\n  json: {\n    brief: {\n      topic,\n      audience: String(d.audience || 'general Instagram audience').trim(),\n      format: String(d.format || 'Reel (9:16)').trim(),\n      target_seconds: Math.max(15, Math.min(90, Math.round(seconds))),\n      keywords: keywords.slice(0, 6),\n      revision_count: attempt,\n      requester_email: String(d.requester_email || '').trim(),\n      owner_request: d.owner_request === true,\n    },\n    attempt,\n    max_reruns: MAX_RERUNS,\n    exhausted: attempt > MAX_RERUNS,\n    rejected_script_id: d.script_id || '',\n    decided_at: d.decided_at || '',\n  },\n};"
+      },
+      "id": "7bbef3b9-5611-432c-af49-380c63526842",
+      "name": "Build Rerun Brief",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2368,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://n8n-cis091.codislabs.club/webhook/bca8dde2-47ad-430d-9de6-d47df7e54e1f",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.brief) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "9231e41b-097f-4cca-b9e5-5f21d8abd5ad",
+      "name": "Queue Fresh Attempt",
+      "notesInFlow": false,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "position": [
+        2752,
+        16
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "NCxWbxmiaxAqEUox",
+          "name": "EG Brief Webhook"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "e4a6edb6-4000-40d7-8a14-fc0e35c61832",
+              "leftValue": "={{ $json.exhausted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1b77ded0-d992-4075-91e4-1b8824e9001b",
+      "name": "Rerun Allowed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2560,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Retry budget spent: one short, polite note instead of another render.\nconst d = $('Normalize Decision').first().json || {};\nconst sent = $('Build Approval Email').first().json || {};\nconst rerun = $('Build Rerun Brief').first().json || {};\nconst NL = String.fromCharCode(10);\nconst title = sent.title || d.topic || d.script_id || 'your reel';\nconst used = Number(d.revision_count) || 0;\n\nconst text = [\n  \"We're sorry - this request has reached the maximum number of retries.\",\n  '',\n  'Reel:     ' + title,\n  'Script:   ' + (d.script_id || ''),\n  'Topic:    ' + (d.topic || title),\n  'Retries:  ' + used + ' of ' + (rerun.max_reruns || 3),\n  '',\n  'This reel was rendered and rejected ' + used + ' times, which is as many fresh attempts as we',\n  'make for one brief. No further renders will be started for it, and nothing was published.',\n  '',\n  'If you still want this reel, please submit a fresh request - a new prompt or a tighter',\n  'topic will usually get a different result.',\n].join(NL);\n\nconst esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst html = [\n  '<div style=\"max-width:600px;font:15px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1f2328;\">',\n  '<p style=\"margin:0 0 14px;\">' + esc(\"We're sorry - this request has reached the maximum number of retries.\") + '</p>',\n  '<table style=\"border-collapse:collapse;font-size:14px;\">',\n  '<tr><td style=\"padding:2px 12px 2px 0;color:#57606a;\">Reel</td><td>' + esc(title) + '</td></tr>',\n  '<tr><td style=\"padding:2px 12px 2px 0;color:#57606a;\">Script</td><td>' + esc(d.script_id || '') + '</td></tr>',\n  '<tr><td style=\"padding:2px 12px 2px 0;color:#57606a;\">Retries</td><td>' + esc(String(used)) + ' of ' + esc(String(rerun.max_reruns || 3)) + '</td></tr>',\n  '</table>',\n  '<p style=\"margin:16px 0 0;font-size:14px;\">No further renders will be started for this brief, and nothing was published. ' +\n  'If you still want the reel, please submit a fresh request.</p>',\n  '</div>',\n].join('');\n\nreturn {\n  json: {\n    email_from: sent.email_from || 'Video Pipeline <onboarding@resend.dev>',\n    email_to: sent.email_to || 'eginther091@gmail.com',\n    email_subject: 'Reel request - retry limit reached (' + title + ')',\n    email_text: text,\n    email_html: html,\n    exhausted: true,\n  },\n};"
+      },
+      "id": "1d084ef2-d900-40f2-809f-603913323d80",
+      "name": "Build Retry Limit Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2752,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({ from: $json.email_from, to: [$json.email_to], subject: $json.email_subject, html: $json.email_html, text: $json.email_text }, $('Build Approval Email').first().json.email_bcc ? { bcc: [$('Build Approval Email').first().json.email_bcc] } : {})) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "4ce7a8bc-3c8a-46c7-9684-35273359727a",
+      "name": "Send Retry Limit Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2992,
+        256
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Gf1UAjUi7fTHd1rs",
+          "name": "EG Resend"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "eeb5c50f-bc36-4974-b878-9f3de8cd4bf7",
+              "leftValue": "={{ $json.owner_request === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "dee06886-bf2b-403e-9828-b99824515e1f",
+      "name": "Owner Reel?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2160,
+        -512
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "zH7B4SfXRLMz9faM",
+          "mode": "list",
+          "cachedResultName": "EG Video Script Log"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "script_id",
+              "keyValue": "={{ $('Normalize Decision').first().json.script_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "script_id": "={{ $('Normalize Decision').first().json.script_id }}",
+            "status": "delivered",
+            "feedback": "={{ 'reel delivered ' + $('Normalize Decision').first().json.decided_at + ' (requested by ' + $('Normalize Decision').first().json.requester_email + ', not published)' }}",
+            "video_path": "={{ $('Normalize Decision').first().json.video_path }}",
+            "rendered_seconds": "={{ $('Normalize Decision').first().json.seconds }}",
+            "updated_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "script_id"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "12ad1b23-334b-4ff0-96fc-a017779149fd",
+      "name": "Log Delivered",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2352,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "9255e2ae-7c03-4518-b219-52b44cba05c4",
+              "leftValue": "={{ !$json.video_base64 && !!$json.video_url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d6cdb79f-ed86-4527-a822-3bcd6427e634",
+      "name": "Need Fetch?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        400,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// The MP4 is too large to travel inside the webhook payload (a 76s reel is 19 MB once\n// base64'd, over n8n's 16 MB limit), so it is fetched here from the signed URL the render\n// service serves and turned into base64 for the Resend attachment. Nothing leaves n8n.\nconst vc = $('Validate Call').first().json;\nconst url = String(vc.video_url || '').trim();\nif (!url) throw new Error('Fetch Reel: no video_url on the payload');\nconst body = await this.helpers.httpRequest({ method: 'GET', url, encoding: 'arraybuffer' });\nconst buf = Buffer.from(body);\nif (!buf.length) throw new Error('Fetch Reel: the signed URL returned no bytes');\nreturn { json: { ...vc, video_base64: buf.toString('base64'), fetched_bytes: buf.length } };"
+      },
+      "id": "ce9647c7-8974-411c-b54f-9dc76c423625",
+      "name": "Fetch Reel",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 5000,
+      "position": [
+        560,
+        -304
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// The render worker's body was incomplete: no review email went out and no decision link can\n// ever exist for this reel. Failing the execution here is what makes\n// EG - Video Production Error Handler log it and send the alert - otherwise this reel vanishes.\nconst v = $('Validate Call').first().json || {};\nconst errors = Array.isArray(v.validation_errors) ? v.validation_errors : [];\nconst job = v.job || {};\nconst id = String(job.script_id || '').trim();\nthrow new Error('render worker call rejected' + (id ? ' for ' + id : '') + ': '\n  + (errors.join('; ') || 'body validation failed'));\n"
+      },
+      "id": "9b2e4c71-4444-4a2b-9c3d-000000000008",
+      "name": "Throw Unauthorized Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        688,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// The row already says the review email never went out. Failing the execution here is what\n// makes EG - Video Production Error Handler log it and send the alert, because without the\n// email there is no decision link and this reel can never be approved or rejected.\nconst row = $json || {};\nconst detail = String(row.render_error || '').trim();\nthrow new Error(detail || 'the review email was never delivered - no approval link exists');\n"
+      },
+      "id": "9b2e4c71-5555-4a2b-9c3d-000000000009",
+      "name": "Throw Email Failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1888,
+        112
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Reel Ready": {
+      "main": [
+        [
+          {
+            "node": "Validate Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Call": {
+      "main": [
+        [
+          {
+            "node": "Call Authorized?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Authorized?": {
+      "main": [
+        [
+          {
+            "node": "Need Fetch?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Drop Unauthorized",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Approval Email": {
+      "main": [
+        [
+          {
+            "node": "Send Reel Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reel Email": {
+      "main": [
+        [
+          {
+            "node": "Delivered?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Delivered?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Await Decision": {
+      "main": [
+        [
+          {
+            "node": "Normalize Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Decision": {
+      "main": [
+        [
+          {
+            "node": "Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decision": {
+      "main": [
+        [
+          {
+            "node": "Owner Reel?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Delivered?": {
+      "main": [
+        [
+          {
+            "node": "Await Decision",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Retry Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry Wait": {
+      "main": [
+        [
+          {
+            "node": "Send Reel Email (retry)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reel Email (retry)": {
+      "main": [
+        [
+          {
+            "node": "Delivered After Retry?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Delivered After Retry?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delivered After Retry?": {
+      "main": [
+        [
+          {
+            "node": "Await Decision",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Email Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish To Instagram": {
+      "main": [
+        [
+          {
+            "node": "Publish Done?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Publish Done?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Publish Failed": {
+      "main": [
+        [
+          {
+            "node": "Build Publish Failure Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Publish Failure Email": {
+      "main": [
+        [
+          {
+            "node": "Send Publish Failure Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish Done?": {
+      "main": [
+        [
+          {
+            "node": "Log Approved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Publish Running?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish Running?": {
+      "main": [
+        [
+          {
+            "node": "Wait For Publish",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Publish Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait For Publish": {
+      "main": [
+        [
+          {
+            "node": "Check Publish",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Publish": {
+      "main": [
+        [
+          {
+            "node": "Publish Done?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Rejected": {
+      "main": [
+        [
+          {
+            "node": "Build Rerun Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Rerun Brief": {
+      "main": [
+        [
+          {
+            "node": "Rerun Allowed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue Fresh Attempt": {
+      "main": [
+        []
+      ]
+    },
+    "Rerun Allowed?": {
+      "main": [
+        [
+          {
+            "node": "Queue Fresh Attempt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Retry Limit Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Retry Limit Email": {
+      "main": [
+        [
+          {
+            "node": "Send Retry Limit Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Retry Limit Email": {
+      "main": [
+        []
+      ]
+    },
+    "Owner Reel?": {
+      "main": [
+        [
+          {
+            "node": "Publish To Instagram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Delivered",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Delivered": {
+      "main": [
+        []
+      ]
+    },
+    "Need Fetch?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Reel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Approval Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Reel": {
+      "main": [
+        [
+          {
+            "node": "Build Approval Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drop Unauthorized": {
+      "main": [
+        [
+          {
+            "node": "Throw Unauthorized Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Email Failed": {
+      "main": [
+        [
+          {
+            "node": "Throw Email Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "errorWorkflow": "EIhcRgRbsAwc7PUM"
+  },
+  "versionId": "166580d0-4e34-491c-b8fb-b7a225336a76",
+  "meta": {
+    "instanceId": "74ee99bc740c6dac711ced63f616b978808d56ad1bdf9d964ab20472df081c38"
+  },
+  "nodeGroups": [],
+  "id": "5xoLPb7Z520o3gwt",
+  "tags": []
+}
